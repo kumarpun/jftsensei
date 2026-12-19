@@ -9,6 +9,7 @@ import { requireRole } from "@/lib/session";
 import OpeningCard from "@/components/OpeningCard";
 import { upcomingOpenings } from "@/lib/openings";
 import { categoryRank, setOrder } from "@/lib/categories";
+import { visiblePdfs, fmtSize } from "@/lib/pdfs";
 
 export default async function CustomerTests({ searchParams }) {
   const user = await requireRole("customer");
@@ -25,6 +26,7 @@ export default async function CustomerTests({ searchParams }) {
     [user.id]
   )).sort(order));
   const openings = await upcomingOpenings();
+  const pdfs = await visiblePdfs();
   const featured = await query("SELECT id, title, body, has_image, image_url, featured, created_at, 1 AS secs_left FROM announcements WHERE featured = 1 AND visible = 1 ORDER BY id DESC");
   const rank = await categoryRank();
   const categories = [...new Map(allTests.filter((t) => t.category_id).map((t) => [t.category_id, { id: t.category_id, name: t.category }])).values()].sort((a, b) => rank(a.id) - rank(b.id) || a.name.localeCompare(b.name) || a.id - b.id);
@@ -39,6 +41,26 @@ export default async function CustomerTests({ searchParams }) {
       <CustomerTabs active="/customer" />
       {openings.map((o) => <OpeningCard key={o.id} label={o.label} date={o.date} at={o.at} />)}
       {featured.length > 0 && <div className="stack" style={{ marginBottom: 16 }}>{featured.map((a) => <AnnouncementCard key={a.id} a={a} />)}</div>}
+      {pdfs.length > 0 && (
+        <details className="cat-card" open style={{ marginBottom: 14 }}>
+          <summary>
+            <div className="pkg-badges"><span className="pkg-badge solid">{pdfs.length} {pdfs.length === 1 ? "PDF" : "PDFs"}</span></div>
+            <div className="cat-title">PDFs</div>
+            <span className="cat-more">View PDFs <span className="cat-chev" aria-hidden="true">⌄</span></span>
+          </summary>
+          <div className="grid cols-2" style={{ marginTop: 14 }}>
+            {pdfs.map((p) => (
+              <div className="card stack" key={p.id}>
+                <h3 style={{ margin: 0 }}>📄 {p.title}</h3>
+                <div className="row between" style={{ marginTop: "auto" }}>
+                  <span className="muted">PDF · {fmtSize(p.size)}</span>
+                  <a className="btn primary" href={`/pdf/${p.id}`} target="_blank" rel="noopener noreferrer">Open PDF ↗</a>
+                </div>
+              </div>
+            ))}
+          </div>
+        </details>
+      )}
       {(() => {
         const setCard = (list) => (
           <>{list.map((t) => (
@@ -87,7 +109,7 @@ export default async function CustomerTests({ searchParams }) {
           </div>
         );
       })()}
-      {allTests.length === 0 && <div className="card empty">No free sets available yet. Check back soon.</div>}
+      {allTests.length === 0 && pdfs.length === 0 && <div className="card empty">No free sets available yet. Check back soon.</div>}
     </>
   );
 }

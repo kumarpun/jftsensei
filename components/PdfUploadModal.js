@@ -1,13 +1,18 @@
 "use client";
 
 import { useEffect, useState, useTransition } from "react";
-import { createPdf } from "@/app/actions";
+import { uploadPresigned } from "@vercel/blob/client";
+import { createPdf, createBlobPdf } from "@/app/actions";
 
 // Upload a PDF in a popup, so the table keeps its place.
 // `kinds` is PDF_KINDS from lib/pdfs, passed in because that module talks to the database.
-export default function PdfUploadModal({ kinds, className = "primary", children }) {
+// With `useBlob` the browser sends the file straight to Vercel Blob and the server only records its URL;
+// without it the file goes through the server action into the database.
+export default function PdfUploadModal({ kinds, useBlob = false, className = "primary", children }) {
   const [open, setOpen] = useState(false);
   const [pending, start] = useTransition();
+  const [progress, setProgress] = useState(null);
+  const [error, setError] = useState("");
 
   useEffect(() => {
     if (!open) return;
@@ -22,9 +27,28 @@ export default function PdfUploadModal({ kinds, className = "primary", children 
   }, [open, pending]);
 
   function save(formData) {
+    setError("");
     start(async () => {
-      await createPdf(formData);
-      setOpen(false);
+      try {
+        if (useBlob) {
+          const file = formData.get("file");
+          if (file.size > 20 * 1024 * 1024) throw new Error("File is over 20 MB.");
+          const blob = await uploadPresigned(`pdfs/${file.name}`, file, {
+            access: "public",
+            handleUploadUrl: "/api/pdf-upload",
+            contentType: "application/pdf",
+            onUploadProgress: ({ percentage }) => setProgress(Math.round(percentage)),
+          });
+          await createBlobPdf({ title: formData.get("title"), kinds: formData.getAll("kind"), url: blob.url, size: file.size, name: file.name });
+        } else {
+          await createPdf(formData);
+        }
+        setOpen(false);
+      } catch (e) {
+        setError(e?.message || "Upload failed.");
+      } finally {
+        setProgress(null);
+      }
     });
   }
 
@@ -49,9 +73,10 @@ export default function PdfUploadModal({ kinds, className = "primary", children 
               ))}
             </fieldset>
             <label>PDF file (max 20 MB)<input name="file" type="file" accept="application/pdf,.pdf" required /></label>
+            {error && <p className="error" role="alert">{error}</p>}
             <div className="ann-actions">
               <button type="button" onClick={() => setOpen(false)} disabled={pending}>Cancel</button>
-              <button type="submit" className="primary" disabled={pending}>{pending ? "Uploading…" : "Upload"}</button>
+              <button type="submit" className="primary" disabled={pending}>{pending ? (progress == null ? "Uploading…" : `Uploading ${progress}%`) : "Upload"}</button>
             </div>
           </form>
         </div>

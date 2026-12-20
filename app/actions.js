@@ -13,7 +13,8 @@ import { authenticate, registerCustomer, requestPasswordReset, resetPassword, RE
 import { fetchGoogleForm } from "@/lib/googleForm";
 import { setSetting } from "@/lib/settings";
 import { ensureOpenings } from "@/lib/openings";
-import { ensurePdfs, PDF_MAX, pdfKinds } from "@/lib/pdfs";
+import { del as delBlob } from "@vercel/blob";
+import { ensurePdfs, PDF_MAX, pdfKinds, isBlobUrl } from "@/lib/pdfs";
 import { notify, markAllRead, markRead, deleteNotifications } from "@/lib/notifications";
 
 const OPTS = ["A", "B", "C", "D"];
@@ -851,6 +852,18 @@ export async function createPdf(formData) {
   revalidatePath("/customer");
 }
 
+// Records a PDF the admin's browser already uploaded to Vercel Blob (see app/api/pdf-upload).
+export async function createBlobPdf({ title, kinds, url, size, name }) {
+  await requireRole("admin");
+  const bytes = Number(size);
+  if (!isBlobUrl(url) || !(bytes > 0 && bytes <= PDF_MAX)) return;
+  await ensurePdfs();
+  const t = String(title || "").trim().slice(0, 200) || String(name || "document").replace(/\.pdf$/i, "").slice(0, 200);
+  await query("INSERT INTO pdfs (title, kind, size, blob_url) VALUES (?, ?, ?, ?)", [t, pdfKinds(kinds).join(","), bytes, url]);
+  revalidatePath("/admin/pdfs");
+  revalidatePath("/customer");
+}
+
 export async function togglePdfVisible(formData) {
   await requireRole("admin");
   await query("UPDATE pdfs SET visible = 1 - visible WHERE id = ?", [Number(formData.get("id"))]);
@@ -860,7 +873,11 @@ export async function togglePdfVisible(formData) {
 
 export async function deletePdf(formData) {
   await requireRole("admin");
-  await query("DELETE FROM pdfs WHERE id = ?", [Number(formData.get("id"))]);
+  const id = Number(formData.get("id"));
+  await ensurePdfs();
+  const row = await queryOne("SELECT blob_url FROM pdfs WHERE id = ?", [id]);
+  if (row?.blob_url) await delBlob(row.blob_url).catch((e) => console.warn(`[pdfs] blob delete failed: ${e.message}`));
+  await query("DELETE FROM pdfs WHERE id = ?", [id]);
   revalidatePath("/admin/pdfs");
   revalidatePath("/customer");
 }

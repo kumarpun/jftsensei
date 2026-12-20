@@ -1,4 +1,4 @@
-import { allPdfs, fmtSize, PDF_KINDS, pdfKinds } from "@/lib/pdfs";
+import { allPdfs, fmtSize, PDF_KINDS, pdfKinds, blobEnabled } from "@/lib/pdfs";
 import { fmtDate } from "@/lib/dates";
 import { togglePdfVisible, deletePdf } from "@/app/actions";
 import PdfUploadModal from "@/components/PdfUploadModal";
@@ -13,7 +13,7 @@ export default async function AdminPdfs() {
           <h1>PDFs</h1>
           <p className="muted">Upload learning material or interview questions. Shown ones appear on the Free Sets tab.</p>
         </div>
-        <PdfUploadModal kinds={PDF_KINDS}>+ Upload PDF</PdfUploadModal>
+        <PdfUploadModal kinds={PDF_KINDS} useBlob={blobEnabled()}>+ Upload PDF</PdfUploadModal>
       </div>
 
       <div className="card flush">

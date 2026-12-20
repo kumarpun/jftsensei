@@ -13,7 +13,7 @@ import { authenticate, registerCustomer, requestPasswordReset, resetPassword, RE
 import { fetchGoogleForm } from "@/lib/googleForm";
 import { setSetting } from "@/lib/settings";
 import { ensureOpenings } from "@/lib/openings";
-import { ensurePdfs, PDF_MAX } from "@/lib/pdfs";
+import { ensurePdfs, PDF_MAX, pdfKinds } from "@/lib/pdfs";
 import { notify, markAllRead, markRead, deleteNotifications } from "@/lib/notifications";
 
 const OPTS = ["A", "B", "C", "D"];
@@ -844,7 +844,8 @@ export async function createPdf(formData) {
   const ok = file && typeof file === "object" && file.size > 0 && file.size <= PDF_MAX && (file.type === "application/pdf" || /\.pdf$/i.test(file.name || ""));
   if (!ok) return;
   await ensurePdfs();
-  const res = await query("INSERT INTO pdfs (title, size) VALUES (?, ?)", [title || String(file.name).replace(/\.pdf$/i, "").slice(0, 200), file.size]);
+  const kind = pdfKinds(formData.getAll("kind")).join(",");
+  const res = await query("INSERT INTO pdfs (title, kind, size) VALUES (?, ?, ?)", [title || String(file.name).replace(/\.pdf$/i, "").slice(0, 200), kind, file.size]);
   await query("INSERT INTO pdf_files (pdf_id, data) VALUES (?, ?)", [res.insertId, Buffer.from(await file.arrayBuffer())]);
   revalidatePath("/admin/pdfs");
   revalidatePath("/customer");

@@ -701,6 +701,10 @@ button.bell { padding: 0; min-height: 0; cursor: pointer; }
 .ann-check input[type="checkbox"] { width: 18px; height: 18px; min-height: 0; flex: none; padding: 0; accent-color: var(--primary); }
 .ann-feature { align-items: flex-start; padding: 12px 14px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface-2); }
 .ann-feature span { display: grid; gap: 2px; }
+.pdf-kinds { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px; border: 0; margin: 0; padding: 0; min-width: 0; }
+.pdf-kinds legend { padding: 0; margin-bottom: 6px; font-size: 13px; font-weight: 600; color: var(--muted); }
+.pdf-kinds .ann-feature { align-items: center; }
+.pdf-kinds .ann-feature:has(input:checked) { border-color: var(--primary); background: color-mix(in srgb, var(--primary) 12%, transparent); }
 .ann-feature small { color: var(--muted); font-weight: 400; font-size: 12px; }
 .ann-actions { display: flex; justify-content: flex-end; gap: 10px; padding-top: 4px; }
 

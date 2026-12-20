@@ -1,7 +1,7 @@
-import { allPdfs, fmtSize } from "@/lib/pdfs";
+import { allPdfs, fmtSize, PDF_KINDS, pdfKinds } from "@/lib/pdfs";
 import { fmtDate } from "@/lib/dates";
-import { createPdf, togglePdfVisible, deletePdf } from "@/app/actions";
-import SubmitButton from "@/components/SubmitButton";
+import { togglePdfVisible, deletePdf } from "@/app/actions";
+import PdfUploadModal from "@/components/PdfUploadModal";
 import ConfirmButton from "@/components/ConfirmButton";
 
 export default async function AdminPdfs() {
@@ -11,35 +11,26 @@ export default async function AdminPdfs() {
       <div className="page-head">
         <div>
           <h1>PDFs</h1>
-          <p className="muted">Upload PDFs for customers. Shown ones appear on the Free Sets tab.</p>
+          <p className="muted">Upload learning material or interview questions. Shown ones appear on the Free Sets tab.</p>
         </div>
+        <PdfUploadModal kinds={PDF_KINDS}>+ Upload PDF</PdfUploadModal>
       </div>
-
-      <form action={createPdf} className="card stack" style={{ marginBottom: 16 }}>
-        <h3 style={{ margin: 0 }}>Upload PDF</h3>
-        <label>
-          Title
-          <input name="title" maxLength={200} placeholder="Defaults to the file name" />
-        </label>
-        <label>
-          PDF file (max 20 MB)
-          <input name="file" type="file" accept="application/pdf,.pdf" required />
-        </label>
-        <div className="row">
-          <SubmitButton className="primary" pendingText="Uploading…">Upload</SubmitButton>
-        </div>
-      </form>
 
       <div className="card flush">
         <div className="table-wrap">
           <table>
-            <thead><tr><th>PDF</th><th>Status</th><th>Uploaded</th><th /></tr></thead>
+            <thead><tr><th>PDF</th><th>Type</th><th>Status</th><th>Uploaded</th><th /></tr></thead>
             <tbody>
               {items.map((p) => (
                 <tr key={p.id}>
                   <td data-label="PDF">
                     <a href={`/pdf/${p.id}`} target="_blank" rel="noopener noreferrer"><strong>📄 {p.title}</strong></a>
                     <div className="muted">{fmtSize(p.size)}</div>
+                  </td>
+                  <td data-label="Type">
+                    <div className="row" style={{ gap: 6, flexWrap: "wrap" }}>
+                      {pdfKinds(p.kind).map((k) => <span key={k} className="badge">{PDF_KINDS[k]}</span>)}
+                    </div>
                   </td>
                   <td data-label="Status">
                     <div className="row" style={{ gap: 10, flexWrap: "nowrap", alignItems: "center" }}>
@@ -59,7 +50,7 @@ export default async function AdminPdfs() {
                   </td>
                 </tr>
               ))}
-              {items.length === 0 && <tr><td className="empty" colSpan={4}>No PDFs yet.</td></tr>}
+              {items.length === 0 && <tr><td className="empty" colSpan={5}>No PDFs yet.</td></tr>}
             </tbody>
           </table>
         </div>

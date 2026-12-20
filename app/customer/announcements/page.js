@@ -1,6 +1,5 @@
 import { query } from "@/lib/db";
 import AnnouncementCard from "@/components/AnnouncementCard";
-import CustomerTabs from "@/components/CustomerTabs";
 
 export default async function CustomerAnnouncements() {
   const items = await query("SELECT id, title, body, has_image, image_url, featured, created_at, 1 AS secs_left FROM announcements WHERE visible = 1 ORDER BY featured DESC, id DESC LIMIT 50");
@@ -12,7 +11,6 @@ export default async function CustomerAnnouncements() {
           <p className="muted">Status updates from the team — each stays up for 24 hours.</p>
         </div>
       </div>
-      <CustomerTabs active="/customer/announcements" />
       <div className="stack">
         {items.map((a) => <AnnouncementCard key={a.id} a={a} />)}
         {items.length === 0 && <div className="card empty">No active announcements.</div>}

@@ -39,7 +39,7 @@ export default function ManualSetWizard({ kind = "set", category = "", categoryN
             </div>
           ) : isCat ? (
             <div className="stack">
-              <label>Category name<input name="category_new" placeholder="e.g. JFT Basic" autoFocus={open} /></label>
+              <label>Category name<input name="category_new" required maxLength={100} pattern=".*\S.*" title="Enter a category name" placeholder="e.g. JFT Basic" autoFocus={open} /></label>
               <div className="muted">After it is created, add sets inside the category.</div>
             </div>
           ) : (

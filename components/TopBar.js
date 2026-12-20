@@ -13,6 +13,8 @@ export default function TopBar({ user, unread = 0, recent = [] }) {
           <span>JFTSENSEI</span>
         </Link>
       )}
+      {/* filled by components/CxSearch.js on pages with a search box */}
+      {user.role === "customer" && <div id="cx-topbar-search" className="topbar-search" />}
       {user.role === "admin" && (
       <NotificationBell unread={unread} items={recent} />
       )}

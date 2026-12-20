@@ -1,8 +1,11 @@
 import { Geist, Geist_Mono } from "next/font/google";
 import { cookies } from "next/headers";
 import "./globals.css";
+import "./customer.css";
+import "./admin.css";
 import Nav from "@/components/Nav";
 import TopBar from "@/components/TopBar";
+import CustomerNav from "@/components/CustomerNav";
 import { getUser } from "@/lib/session";
 import { unreadCount, listNotifications } from "@/lib/notifications";
 
@@ -24,7 +27,7 @@ export default async function RootLayout({ children }) {
   const side = (await cookies()).get("side")?.value === "min" ? "min" : "full";
   const theme = stored === "dark" || stored === "light" ? stored : undefined;
   return (
-    <html lang="en" className={`${geistSans.variable} ${geistMono.variable}`} data-theme={theme} data-side={side} suppressHydrationWarning>
+    <html lang="en" className={`${geistSans.variable} ${geistMono.variable}`} data-theme={theme} data-side={side} data-role={user?.role} suppressHydrationWarning>
       <body>
         <div className={user ? (user.role === "customer" ? "shell no-side" : "shell") : undefined}>
           {user?.role !== "customer" && <Nav user={user} collapsed={side === "min"} unread={unread} />}
@@ -32,6 +35,7 @@ export default async function RootLayout({ children }) {
             <div className="main-col">
               <TopBar user={user} unread={unread} recent={recent.map((n) => ({ id: n.id, kind: n.kind, title: n.title, body: n.body, is_read: !!n.is_read, at: new Date(n.created_at).toISOString() }))} />
               <main className="container">{children}</main>
+              {user.role === "customer" && <CustomerNav />}
             </div>
           ) : (
             <main className="container">{children}</main>

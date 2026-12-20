@@ -1,0 +1,97 @@
+/*
+ * Admin colour theme: same navy brand as the customer site / mobile app, kept dense for data work.
+ * Colours only (no layout changes). Every rule is scoped to :root[data-role="admin"] (set in app/layout.js),
+ * so customer and signed-out pages are unaffected.
+ */
+
+/* ---------- tokens (light, explicit dark, system dark) ---------- */
+:root[data-role="admin"] {
+  --bg: #f3f6fc;
+  --surface: #ffffff;
+  --surface-2: #f0f4fb;
+  --text: #0b1b3f;
+  --muted: #61708f;
+  --border: #e0e7f3;
+  --primary: #1d3f8a;
+  --primary-hover: #0f2a5c;
+  --primary-soft: #e6eefc;
+  --accent: #3b66c4;
+  --danger: #dc2626;
+  --danger-soft: #fef2f2;
+  --ok: #15803d;
+  --ok-soft: #ecfdf3;
+  --warn: #b45309;
+  --shadow: 0 1px 2px rgb(8 26 62 / .05), 0 6px 18px rgb(8 26 62 / .06);
+  --brand-grad: linear-gradient(135deg, #3b66c4, #1d3f8a 55%, #0f2a5c);
+}
+:root[data-role="admin"][data-theme="dark"] {
+  --bg: #08122a;
+  --surface: #0f1c38;
+  --surface-2: #15244a;
+  --text: #eef3ff;
+  --muted: #97a6c4;
+  --border: #213259;
+  --primary: #7fa6ff;
+  --primary-hover: #a3c0ff;
+  --primary-soft: #1a2d58;
+  --accent: #3d6bea;
+  --danger: #f87171;
+  --danger-soft: #3b1517;
+  --ok: #4ade80;
+  --ok-soft: #10301d;
+  --warn: #fbbf24;
+  --shadow: 0 1px 2px rgb(0 0 0 / .4), 0 6px 18px rgb(0 0 0 / .3);
+  --brand-grad: linear-gradient(135deg, #5b86f0, #3d6bea 55%, #1d3f8a);
+}
+@media (prefers-color-scheme: dark) {
+  :root[data-role="admin"]:not([data-theme]) {
+    --bg: #08122a;
+    --surface: #0f1c38;
+    --surface-2: #15244a;
+    --text: #eef3ff;
+    --muted: #97a6c4;
+    --border: #213259;
+    --primary: #7fa6ff;
+    --primary-hover: #a3c0ff;
+    --primary-soft: #1a2d58;
+    --accent: #3d6bea;
+    --danger: #f87171;
+    --danger-soft: #3b1517;
+    --ok: #4ade80;
+    --ok-soft: #10301d;
+    --warn: #fbbf24;
+    --shadow: 0 1px 2px rgb(0 0 0 / .4), 0 6px 18px rgb(0 0 0 / .3);
+    --brand-grad: linear-gradient(135deg, #5b86f0, #3d6bea 55%, #1d3f8a);
+  }
+}
+
+/* ---------- brand / sidebar ---------- */
+:root[data-role="admin"] .brand-mark { background: var(--brand-grad); }
+:root[data-role="admin"] .side-label { color: color-mix(in srgb, var(--muted) 85%, var(--primary)); }
+:root[data-role="admin"] .side-link:hover { background: var(--primary-soft); color: var(--primary); }
+/* active item: filled brand pill instead of the thin inset bar */
+:root[data-role="admin"] .side-link.active {
+  background: var(--brand-grad); color: #fff; box-shadow: 0 6px 14px color-mix(in srgb, var(--accent) 30%, transparent);
+}
+:root[data-role="admin"] .side-link.active .side-ico { opacity: 1; }
+
+/* ---------- buttons ---------- */
+:root[data-role="admin"] button.primary,
+:root[data-role="admin"] .btn.primary { background: var(--brand-grad); border-color: transparent; color: #fff; }
+:root[data-role="admin"] button.primary:hover,
+:root[data-role="admin"] .btn.primary:hover { background: var(--primary-hover); border-color: transparent; }
+:root[data-role="admin"][data-theme="dark"] button.primary:hover,
+:root[data-role="admin"][data-theme="dark"] .btn.primary:hover { background: var(--accent); }
+@media (prefers-color-scheme: dark) {
+  :root[data-role="admin"]:not([data-theme]) button.primary:hover,
+  :root[data-role="admin"]:not([data-theme]) .btn.primary:hover { background: var(--accent); }
+}
+
+/* ---------- tables ---------- */
+:root[data-role="admin"] th { color: var(--primary); background: var(--primary-soft); }
+:root[data-role="admin"] tbody tr:hover td { background: color-mix(in srgb, var(--accent) 6%, transparent); }
+
+/* ---------- badges ---------- */
+:root[data-role="admin"] .badge { background: var(--primary-soft); color: var(--primary); border-color: transparent; }
+:root[data-role="admin"] .badge.ok { background: var(--ok-soft); color: var(--ok); }
+:root[data-role="admin"] .badge.bad { background: var(--danger-soft); color: var(--danger); }

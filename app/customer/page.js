@@ -1,11 +1,11 @@
 import { formatDuration } from "@/lib/duration";
 import Link from "next/link";
 import { query } from "@/lib/db";
-import CustomerTabs from "@/components/CustomerTabs";
 import { GATED_SQL } from "@/lib/access";
 import { mergeLinkedFree } from "@/lib/linked";
 import AnnouncementCard from "@/components/AnnouncementCard";
 import { requireRole } from "@/lib/session";
+import CxSearch from "@/components/CxSearch";
 import OpeningCard from "@/components/OpeningCard";
 import { upcomingOpenings } from "@/lib/openings";
 import { categoryRank, setOrder } from "@/lib/categories";
@@ -30,90 +30,96 @@ export default async function CustomerTests({ searchParams }) {
   const featured = await query("SELECT id, title, body, has_image, image_url, featured, created_at, 1 AS secs_left FROM announcements WHERE featured = 1 AND visible = 1 ORDER BY id DESC");
   const rank = await categoryRank();
   const categories = [...new Map(allTests.filter((t) => t.category_id).map((t) => [t.category_id, { id: t.category_id, name: t.category }])).values()].sort((a, b) => rank(a.id) - rank(b.id) || a.name.localeCompare(b.name) || a.id - b.id);
+  const pct = (b) => Math.round(b * 100);
+  const meta = (t) => {
+    const dur = t.duration_seconds > 0 ? ` · ${formatDuration(t.duration_seconds)}` : "";
+    return t.question_count > 0 ? `${t.question_count} questions${dur}` : t.form_url ? `Google Form${dur}` : "";
+  };
+  // One set row inside a category card (the app's SetCard row): number + title, meta line, best score and actions.
+  const row = (t, i) => (
+    <div className="cx-row" key={t.id}>
+      <div className="cx-row-main">
+        <div className="cx-row-title"><span className="cx-row-num">{String(i + 1).padStart(2, "0")}</span>{t.title}</div>
+        <div className="cx-row-meta">{meta(t)}{t.folder && <> · 📁 {t.folder}</>}</div>
+      </div>
+      <div className="cx-row-end">
+        {t.best !== null && <span className={`cx-pill ${t.best >= 0.5 ? "ok" : "bad"}`}>Best {pct(t.best)}%</span>}
+        {t.form_url && (
+          <a className={`btn sm ${t.question_count > 0 ? "" : "primary"}`} href={t.form_url} target="_blank" rel="noopener noreferrer">Open Google Form ↗</a>
+        )}
+        {t.question_count > 0 && t.locked
+          ? <Link className="btn sm" href="/customer/packages">🔒 Get a package</Link>
+          : t.question_count > 0
+          ? <Link className="btn sm primary" href={`/customer/test/${t.id}`}>{t.best !== null ? "Retake" : "Start"}</Link>
+          : !t.form_url && <span className="cx-pill">Coming soon</span>}
+      </div>
+    </div>
+  );
+  const none = allTests.filter((t) => !t.category);
   return (
     <>
       <div className="page-head">
         <div>
-          <h1>Hi, {user.name.split(" ")[0]} 👋</h1>
+          <h1>Hi, <span className="cx-hi">{user.name.split(" ")[0]}</span> 👋</h1>
           <p className="muted">Pick a set and start practising.</p>
         </div>
       </div>
-      <CustomerTabs active="/customer" />
-      {openings.map((o) => <OpeningCard key={o.id} label={o.label} date={o.date} at={o.at} />)}
-      {featured.length > 0 && <div className="stack" style={{ marginBottom: 16 }}>{featured.map((a) => <AnnouncementCard key={a.id} a={a} />)}</div>}
-      {Object.entries(PDF_KINDS).map(([kind, label]) => {
-        const list = pdfs.filter((p) => pdfKinds(p.kind).includes(kind));
-        if (list.length === 0) return null;
-        return (
-          <details className="cat-card" open style={{ marginBottom: 14 }} key={kind}>
-            <summary>
-              <div className="pkg-badges"><span className="pkg-badge solid">{list.length} {list.length === 1 ? "PDF" : "PDFs"}</span></div>
-              <div className="cat-title">{label}</div>
-              <span className="cat-more">View PDFs <span className="cat-chev" aria-hidden="true">⌄</span></span>
-            </summary>
-            <div className="grid cols-2" style={{ marginTop: 14 }}>
-              {list.map((p) => (
-                <div className="card stack" key={p.id}>
-                  <h3 style={{ margin: 0 }}>📄 {p.title}</h3>
-                  <div className="row between" style={{ marginTop: "auto" }}>
-                    <span className="muted">PDF · {fmtSize(p.size)}</span>
-                    <a className="btn primary" href={`/pdf/${p.id}`} target="_blank" rel="noopener noreferrer">Open PDF ↗</a>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </details>
-        );
-      })}
-      {(() => {
-        const setCard = (list) => (
-          <>{list.map((t) => (
-          <div className="card stack" key={t.id}>
-            <div className="row between">
-              <div><h3 style={{ margin: 0 }}>{t.title}</h3>{t.category && <span className="badge" style={{ marginTop: 6 }}>{t.category}</span>}{t.folder && <span className="badge" style={{ marginTop: 6, marginLeft: 6 }}>📁 {t.folder}</span>}</div>
-              {t.best !== null && <span className="badge ok">Best {Math.round(t.best * 100)}%</span>}
-            </div>
-            <div className="row between" style={{ marginTop: "auto" }}>
-              <span className="muted">
-                {t.question_count > 0 ? `${t.question_count} questions${t.duration_seconds > 0 ? ` · ${formatDuration(t.duration_seconds)}` : ""}` : t.form_url ? `Google Form${t.duration_seconds > 0 ? ` · ${formatDuration(t.duration_seconds)}` : ""}` : ""}
-              </span>
-              <div className="row" style={{ gap: 8 }}>
-                {t.form_url && (
-                  <a className={`btn ${t.question_count > 0 ? "" : "primary"}`} href={t.form_url} target="_blank" rel="noopener noreferrer">
-                    Open Google Form ↗
+      <div className="cx-list">
+        {openings.map((o) => <OpeningCard key={o.id} label={o.label} date={o.date} at={o.at} />)}
+        {featured.map((a) => <AnnouncementCard key={a.id} a={a} />)}
+        <CxSearch options={[...categories.map((c) => c.name), ...(none.length > 0 ? ["General"] : [])]}>
+        {Object.entries(PDF_KINDS).map(([kind, label]) => {
+          const list = pdfs.filter((p) => pdfKinds(p.kind).includes(kind));
+          if (list.length === 0) return null;
+          return (
+            <details className="cx-tile" key={kind} data-search-hide>
+              <summary>
+                <span className="cx-tile-ico" aria-hidden="true">{kind === "interview" ? "🎤" : "📖"}</span>
+                <span className="cx-tile-text">
+                  <b>{kind === "learning" ? "Learning Material" : label}</b>
+                  <small>📄 {list.length} {list.length === 1 ? "PDF" : "PDFs"}</small>
+                </span>
+                <span className="cx-chev" aria-hidden="true">⌄</span>
+              </summary>
+              <div className="cx-rows">
+                {list.map((p, i) => (
+                  <a className="cx-row" key={p.id} href={`/pdf/${p.id}`} target="_blank" rel="noopener noreferrer">
+                    <div className="cx-row-main">
+                      <div className="cx-row-title"><span className="cx-row-num">{String(i + 1).padStart(2, "0")}</span>{p.title}</div>
+                      <div className="cx-row-meta">PDF · {fmtSize(p.size)}</div>
+                    </div>
+                    <div className="cx-row-end"><span className="cx-pill primary">Open ↗</span></div>
                   </a>
-                )}
-                {t.question_count > 0 && t.locked
-                  ? <Link className="btn" href="/customer/packages">🔒 Get a package</Link>
-                  : t.question_count > 0
-                  ? <Link className="btn primary" href={`/customer/test/${t.id}`}>{t.best !== null ? "Retake" : "Start"}</Link>
-                  : !t.form_url && <span className="badge">Coming soon</span>}
+                ))}
               </div>
-            </div>
+            </details>
+          );
+        })}
+        {categories.map((c) => {
+          const list = allTests.filter((t) => t.category_id === c.id);
+          return (
+            <details className="cx-set" key={c.id} data-cat={c.name} open={String(cat) === String(c.id) || categories.length === 1}>
+              <summary>
+                <div className="cx-set-top">
+                  <span className="cx-pill grad">{list.length} {list.length === 1 ? "set" : "sets"}</span>
+                  <span className="cx-pill ok">Free</span>
+                </div>
+                <span className="cx-accent" aria-hidden="true" />
+                <h3 className="cx-set-title">{c.name}</h3>
+                <span className="cx-more">View sets <span className="cx-chev" aria-hidden="true">⌄</span></span>
+              </summary>
+              <div className="cx-rows">{list.map(row)}</div>
+            </details>
+          );
+        })}
+        {none.length > 0 && (
+          <div className="cx-set cx-set-plain" data-cat="General">
+            <div className="cx-rows">{none.map(row)}</div>
           </div>
-          ))}</>
-        );
-        const none = allTests.filter((t) => !t.category);
-        return (
-          <div className="stack" style={{ gap: 14 }}>
-            {categories.map((c) => {
-              const list = allTests.filter((t) => t.category_id === c.id);
-              return (
-                <details className="cat-card" key={c.id} open={String(cat) === String(c.id) || categories.length === 1}>
-                  <summary>
-                    <div className="pkg-badges"><span className="pkg-badge solid">{list.length} {list.length === 1 ? "set" : "sets"}</span></div>
-                    <div className="cat-title">{c.name}</div>
-                    <span className="cat-more">View sets <span className="cat-chev" aria-hidden="true">⌄</span></span>
-                  </summary>
-                  <div className="grid cols-2" style={{ marginTop: 14 }}>{setCard(list)}</div>
-                </details>
-              );
-            })}
-            {none.length > 0 && <div className="grid cols-2">{setCard(none)}</div>}
-          </div>
-        );
-      })()}
-      {allTests.length === 0 && pdfs.length === 0 && <div className="card empty">No free sets available yet. Check back soon.</div>}
+        )}
+        </CxSearch>
+        {allTests.length === 0 && pdfs.length === 0 && <div className="card empty">No free sets available yet. Check back soon.</div>}
+      </div>
     </>
   );
 }

@@ -44,6 +44,7 @@ export default function ProfileMenu({ user }) {
               </div>
             </div>
             <div className="menu-sep" />
+            {user.role === "customer" && <Link href="/customer/results" role="menuitem" onClick={() => setOpen(false)}><span className="mi">🏆</span>My results</Link>}
             <Link href="/account/password" role="menuitem" onClick={() => setOpen(false)}><span className="mi">🔑</span>Change password</Link>
             <button type="button" role="menuitemcheckbox" aria-checked={dark} onClick={toggleTheme}>
               <span className="mi">🌙</span>Dark theme<span className={`switch ${dark ? "on" : ""}`} />

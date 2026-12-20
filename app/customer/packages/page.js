@@ -2,8 +2,8 @@ import { subNameMap } from "@/lib/linked";
 import { query } from "@/lib/db";
 import { requireRole } from "@/lib/session";
 import { requestPackage } from "@/app/actions";
-import CustomerTabs from "@/components/CustomerTabs";
 import SubmitButton from "@/components/SubmitButton";
+import CxSearch from "@/components/CxSearch";
 import { fmtDate } from "@/lib/dates";
 import { categoryRank, setOrder } from "@/lib/categories";
 
@@ -63,11 +63,17 @@ export default async function BuyPackages() {
     if (cats.length === 1 && setCats.length === 0 && groups.has(cats[0].category_id) && !catPkg.has(cats[0].category_id)) catPkg.set(cats[0].category_id, p);
     else standalone.push(p);
   }
+  // Search/filter label of a standalone package: its category names, else its own name (as in the app).
+  const pkgLabel = (p) => {
+    const { cats, setCats } = info(p);
+    const names = [...new Set([...cats.map((c) => label(c.category_id, c.category)), ...setCats.map((c) => label(c, catName.get(c)))])];
+    return names.length ? names.join(", ") : p.name;
+  };
   const card = (p) => {
     const { cats, list, setCats } = info(p);
     const own = mine.find((m) => m.package_id === p.id);
     return (
-        <div className="pkg" key={p.id}>
+        <div className="pkg" key={p.id} data-cat={pkgLabel(p)} data-find={p.name}>
           {setCats.length > 0 && <h2 className="pkg-cat">{setCats.map((c) => label(c, catName.get(c))).join(", ")}</h2>}
           <div className="pkg-badges">
             <span className="pkg-badge solid">◷ {p.days} {p.days === 1 ? "day" : "days"}</span>
@@ -111,7 +117,7 @@ export default async function BuyPackages() {
           const pending = !active && (cpOwn?.status === "pending" || owns.every((o) => o));
           const until = cpOwn?.status === "active" ? cpOwn.expires_at : owns[0]?.expires_at;
           return (
-            <div className="pkg" key={c}>
+            <div className="pkg" key={c} data-cat={label(c, catName.get(c))} data-find={p.name}>
               <div className="pkg-badges">
                 <span className="pkg-badge solid">◷ {p.days} {p.days === 1 ? "day" : "days"}</span>
                 <span className="pkg-badge">{sets.length} {sets.length === 1 ? "set" : "sets"}</span>
@@ -144,9 +150,10 @@ export default async function BuyPackages() {
   // Cards follow the admin's category order (a package ranks by its earliest category).
   const pkgRank = (p) => { const { cats, setCats } = info(p); return Math.min(1e9, ...cats.map((c) => rank(c.category_id)), ...setCats.map(rank)); };
   const entries = [
-    ...[...groups].map(([c, list]) => ({ r: rank(c), id: list[0].id, node: groupCard(c, list) })),
-    ...standalone.map((p) => ({ r: pkgRank(p), id: p.id, node: card(p) })),
+    ...[...groups].map(([c, list]) => ({ r: rank(c), id: list[0].id, cat: label(c, catName.get(c)), node: groupCard(c, list) })),
+    ...standalone.map((p) => ({ r: pkgRank(p), id: p.id, cat: pkgLabel(p), node: card(p) })),
   ].sort((a, b) => a.r - b.r || a.id - b.id);
+  const options = [...new Set(entries.map((e) => e.cat))];
 
   return (
     <>
@@ -156,10 +163,11 @@ export default async function BuyPackages() {
           <p className="muted">Choose a package to unlock its sets for a set number of days.</p>
         </div>
       </div>
-      <CustomerTabs active="/customer/packages" />
-      <div className="grid cols-2">
-        {entries.map((e) => e.node)}
-      </div>
+      <CxSearch options={options}>
+        <div className="grid cols-2">
+          {entries.map((e) => e.node)}
+        </div>
+      </CxSearch>
       {onSale.length === 0 && <div className="card empty">No packages are on sale right now.</div>}
     </>
   );

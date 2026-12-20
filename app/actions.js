@@ -729,16 +729,18 @@ export async function setSetPaid(_prev, formData) {
   return { ok: true, message: "Saved.", at: Date.now() };
 }
 
-export async function requestPackage(formData) {
+// Called from the Buy Now confirmation popup (components/BuyConfirm.js), which opens the WhatsApp link in a
+// new tab itself, so this returns the result instead of redirecting.
+export async function requestPackage({ id, category } = {}) {
   const user = await requireRole("customer");
-  // A grouped category card posts the category: one purchase of a category-wide package unlocks all its sets.
-  const category = Number(formData.get("category"));
-  const id = category > 0 ? await ensureCategoryPackage(category) : Number(formData.get("id"));
-  const res = id ? await requestPurchase(user, id) : { error: "not_found" };
-  if (res.error) redirect("/customer/packages");
-  if (res.status === "active") redirect("/customer/my-packages");
+  // A grouped category card sends the category: one purchase of a category-wide package unlocks all its sets.
+  const pkgId = Number(category) > 0 ? await ensureCategoryPackage(Number(category)) : Number(id);
+  const res = pkgId ? await requestPurchase(user, pkgId) : { error: "not_found" };
+  if (res.error) return { error: "This package is no longer available." };
   if (res.created) revalidatePath("/admin/packages");
-  redirect(res.whatsappUrl);
+  revalidatePath("/customer/packages");
+  revalidatePath("/customer/my-packages");
+  return { status: res.status, whatsappUrl: res.whatsappUrl ?? null };
 }
 
 export async function reviewPurchase(formData) {

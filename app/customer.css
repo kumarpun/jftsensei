@@ -289,6 +289,8 @@
 :root[data-role="customer"] .opening-box span { font-size: 10px; color: var(--muted); text-transform: lowercase; }
 
 /* ---------- packages (Buy / My Packages) ---------- */
+/* each card keeps its own height: opening "Learn More" on one must not stretch its row neighbour */
+:root[data-role="customer"] .grid:has(> .pkg) { align-items: start; }
 :root[data-role="customer"] .pkg {
   background: linear-gradient(135deg, var(--surface), var(--primary-soft));
   border: 1.2px solid var(--border); border-radius: 30px; padding: 16px;
@@ -318,6 +320,34 @@
 :root[data-role="customer"] .pkg-btn:hover { background: var(--primary-hover); filter: none; }
 :root[data-role="customer"] .pkg-btn:disabled { opacity: 1; background: var(--ok-soft); border-color: transparent; color: var(--ok); }
 :root[data-role="customer"] .pkg-more summary { color: var(--primary); font-size: 13px; }
+
+/* Buy Now confirmation popup (components/BuyConfirm.js), as in the app */
+.buy-modal {
+  width: 100%; max-width: 400px; display: grid; gap: 14px; padding: 24px 22px 18px;
+  background: var(--surface); border: 1px solid var(--border); border-radius: 28px;
+  box-shadow: 0 20px 60px rgb(0 0 0 / .35); animation: pop .2s ease-out;
+}
+.buy-icon {
+  width: 56px; height: 56px; margin: 0 auto; display: grid; place-items: center; border-radius: 50%;
+  background: var(--brand-grad, var(--primary)); color: #fff; box-shadow: var(--glow, none);
+}
+.buy-modal h2 { margin: 0; text-align: center; font-size: 20px; font-weight: 800; }
+.buy-rows {
+  margin: 0; padding: 8px 14px; border-radius: 16px; background: var(--surface-2);
+  display: grid; grid-template-columns: 78px 1fr; align-items: baseline;
+}
+.buy-rows dt, .buy-rows dd { margin: 0; padding: 6px 0; }
+.buy-rows dt { color: var(--muted); font-size: 13.5px; font-weight: 600; }
+.buy-rows dd { font-size: 14.5px; font-weight: 700; overflow-wrap: anywhere; }
+.buy-rows dd.strong { color: var(--primary); font-size: 17px; font-weight: 900; }
+.buy-note { margin: 0; color: var(--muted); font-size: 13px; line-height: 1.35; }
+.buy-error { margin: 0; color: var(--danger); font-size: 13px; font-weight: 600; }
+.buy-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 6px; }
+.buy-actions button { min-height: 44px; border-radius: 28px; font-weight: 700; width: 100%; }
+.buy-no { background: transparent; color: var(--primary); border: 1.2px solid var(--border); }
+.buy-no:hover { background: var(--surface-2); }
+.buy-yes { background: var(--primary-fill, var(--primary)); border-color: var(--primary-fill, var(--primary)); color: #fff; }
+.buy-yes:hover { background: var(--primary-hover); }
 :root[data-role="customer"] .pkg .row.between { padding: 8px 12px; border-radius: 20px; background: var(--surface); font-size: 13.5px; font-weight: 700; color: var(--primary); }
 
 /* ---------- results ---------- */

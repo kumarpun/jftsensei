@@ -1,8 +1,7 @@
 import { subNameMap } from "@/lib/linked";
 import { query } from "@/lib/db";
 import { requireRole } from "@/lib/session";
-import { requestPackage } from "@/app/actions";
-import SubmitButton from "@/components/SubmitButton";
+import BuyConfirm from "@/components/BuyConfirm";
 import CxSearch from "@/components/CxSearch";
 import { fmtDate } from "@/lib/dates";
 import { categoryRank, setOrder } from "@/lib/categories";
@@ -69,6 +68,11 @@ export default async function BuyPackages() {
     const names = [...new Set([...cats.map((c) => label(c.category_id, c.category)), ...setCats.map((c) => label(c, catName.get(c)))])];
     return names.length ? names.join(", ") : p.name;
   };
+  // Category names shown in the Buy Now confirmation (none for a package without categories, as in the app).
+  const buyCats = (p) => {
+    const { cats, setCats } = info(p);
+    return [...new Set([...cats.map((c) => label(c.category_id, c.category)), ...setCats.map((c) => label(c, catName.get(c)))])].join(", ");
+  };
   const card = (p) => {
     const { cats, list, setCats } = info(p);
     const own = mine.find((m) => m.package_id === p.id);
@@ -87,10 +91,7 @@ export default async function BuyPackages() {
               <b>{Number(p.price)}</b>
             </div>
             {!own && (
-              <form action={requestPackage}>
-                <input type="hidden" name="id" value={p.id} />
-                <SubmitButton className="pkg-btn" pendingText="Requesting…">Buy Now</SubmitButton>
-              </form>
+              <BuyConfirm id={p.id} categories={buyCats(p)} name={p.name} days={p.days} price={Number(p.price)} />
             )}
             {own?.status === "pending" && <button className="pkg-btn" disabled>Requested</button>}
             {own?.status === "active" && <button className="pkg-btn" disabled>Active</button>}
@@ -107,13 +108,20 @@ export default async function BuyPackages() {
       );
   };
 
+  // A grouped category counts as bought when its category-wide package, or every set in it, is active.
+  const groupActive = (c, list) => {
+    const cp = catPkg.get(c);
+    const cpOwn = cp && mine.find((m) => m.package_id === cp.id);
+    return cpOwn?.status === "active" || list.every((x) => mine.some((m) => m.package_id === x.id && m.status === "active"));
+  };
+
   const groupCard = (c, list) => {
           const p = list[0];
           const sets = list.flatMap((x) => info(x).list).sort(order);
           const cp = catPkg.get(c);
           const cpOwn = cp && mine.find((m) => m.package_id === cp.id);
           const owns = list.map((x) => mine.find((m) => m.package_id === x.id));
-          const active = cpOwn?.status === "active" || owns.every((o) => o?.status === "active");
+          const active = groupActive(c, list);
           const pending = !active && (cpOwn?.status === "pending" || owns.every((o) => o));
           const until = cpOwn?.status === "active" ? cpOwn.expires_at : owns[0]?.expires_at;
           return (
@@ -129,10 +137,7 @@ export default async function BuyPackages() {
                   <b>{Number(p.price)}</b>
                 </div>
                 {!active && !pending && (
-                  <form action={requestPackage}>
-                    <input type="hidden" name="category" value={c} />
-                    <SubmitButton className="pkg-btn" pendingText="Requesting…">Buy Now</SubmitButton>
-                  </form>
+                  <BuyConfirm category={c} categories={label(c, catName.get(c))} name={label(c, catName.get(c))} days={p.days} price={Number(p.price)} />
                 )}
                 {pending && <button className="pkg-btn" disabled>Requested</button>}
                 {active && <button className="pkg-btn" disabled>Active</button>}
@@ -148,10 +153,11 @@ export default async function BuyPackages() {
   };
 
   // Cards follow the admin's category order (a package ranks by its earliest category).
+  // Bought (approved, not expired) packages live under My Packages, so they are left out here, as in the app.
   const pkgRank = (p) => { const { cats, setCats } = info(p); return Math.min(1e9, ...cats.map((c) => rank(c.category_id)), ...setCats.map(rank)); };
   const entries = [
-    ...[...groups].map(([c, list]) => ({ r: rank(c), id: list[0].id, cat: label(c, catName.get(c)), node: groupCard(c, list) })),
-    ...standalone.map((p) => ({ r: pkgRank(p), id: p.id, cat: pkgLabel(p), node: card(p) })),
+    ...[...groups].filter(([c, list]) => !groupActive(c, list)).map(([c, list]) => ({ r: rank(c), id: list[0].id, cat: label(c, catName.get(c)), node: groupCard(c, list) })),
+    ...standalone.filter((p) => !mine.some((m) => m.package_id === p.id && m.status === "active")).map((p) => ({ r: pkgRank(p), id: p.id, cat: pkgLabel(p), node: card(p) })),
   ].sort((a, b) => a.r - b.r || a.id - b.id);
   const options = [...new Set(entries.map((e) => e.cat))];
 
@@ -169,6 +175,7 @@ export default async function BuyPackages() {
         </div>
       </CxSearch>
       {onSale.length === 0 && <div className="card empty">No packages are on sale right now.</div>}
+      {onSale.length > 0 && entries.length === 0 && <div className="card empty">You already have every package. Find them under My Packages.</div>}
     </>
   );
 }

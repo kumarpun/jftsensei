@@ -9,7 +9,7 @@ import CxSearch from "@/components/CxSearch";
 import OpeningCard from "@/components/OpeningCard";
 import { upcomingOpenings } from "@/lib/openings";
 import { categoryRank, setOrder } from "@/lib/categories";
-import { visiblePdfs, fmtSize, PDF_KINDS, pdfKinds } from "@/lib/pdfs";
+import { visiblePdfs, PDF_KINDS, pdfKinds } from "@/lib/pdfs";
 
 export default async function CustomerTests({ searchParams }) {
   const user = await requireRole("customer");
@@ -86,7 +86,6 @@ export default async function CustomerTests({ searchParams }) {
                   <a className="cx-row" key={p.id} href={`/pdf/${p.id}`} target="_blank" rel="noopener noreferrer">
                     <div className="cx-row-main">
                       <div className="cx-row-title"><span className="cx-row-num">{String(i + 1).padStart(2, "0")}</span>{p.title}</div>
-                      <div className="cx-row-meta">PDF · {fmtSize(p.size)}</div>
                     </div>
                     <div className="cx-row-end"><span className="cx-pill primary">Open ↗</span></div>
                   </a>

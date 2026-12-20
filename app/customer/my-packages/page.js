@@ -16,7 +16,7 @@ export default async function MyPackages() {
     `SELECT pu.*, p.name, p.days, (pu.status = 'active' AND pu.expires_at > NOW()) AS live,
             DATEDIFF(pu.expires_at, NOW()) AS days_left, TIMESTAMPDIFF(SECOND, NOW(), pu.expires_at) AS secs_left
      FROM purchases pu JOIN packages p ON p.id = pu.package_id
-     WHERE pu.user_id = ? AND pu.status <> 'rejected' ORDER BY pu.id DESC`,
+     WHERE pu.user_id = ? AND (pu.status = 'pending' OR (pu.status = 'active' AND pu.expires_at > NOW())) ORDER BY pu.id DESC`,
     [user.id]),
     query(
     `SELECT pc.package_id, t.id, t.title, t.category, t.category_id, t.folder, t.position, t.form_url, t.duration_seconds, (SELECT COUNT(*) FROM questions q WHERE q.test_id = t.id) AS qc FROM package_categories pc
@@ -95,9 +95,7 @@ export default async function MyPackages() {
                   </span>
                   {p.live
                     ? <span className="cx-pill ok"><Icon name="timer" /><Countdown seconds={Math.max(0, Number(p.secs_left))} /></span>
-                    : p.status === "pending"
-                      ? <span className="cx-pill warn">Pending approval</span>
-                      : <span className="cx-pill bad">Expired</span>}
+                    : <span className="cx-pill warn">Pending approval</span>}
                 </div>
                 <span className="cx-accent" />
                 <h3 className="cx-set-title">{heading}</h3>
@@ -107,7 +105,6 @@ export default async function MyPackages() {
               </summary>
               {p.live && n > 0 && <div className="cx-rows">{grouped(list)}</div>}
               {p.status === "pending" && <p className="cx-set-note">The admin will activate it once payment is confirmed.</p>}
-              {p.status === "active" && !p.live && <Link className="btn sm primary cx-set-note" href="/customer/packages">Buy again</Link>}
             </details>
           );
         })}

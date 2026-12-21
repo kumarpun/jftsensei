@@ -3,10 +3,12 @@
 import { useActionState, useEffect, useState } from "react";
 import AddSetsToFolder from "@/components/AddSetsToFolder";
 import ManualSetWizard from "@/components/ManualSetWizard";
-import { deleteFolder, renameFolder } from "@/app/actions";
+import { deleteFolder, renameFolder, setFolderPublished } from "@/app/actions";
 
-// 3-dot menu for a folder: rename it, manage which sets are inside, create a new set in it, or delete it.
-export default function FolderMenu({ category, categoryName, folder, sets, count }) {
+// 3-dot menu for a folder: rename it, manage which sets are inside, create a new set in it,
+// publish/unpublish all its sets at once, or delete it.
+export default function FolderMenu({ category, categoryName, folder, sets, count, published = 0 }) {
+  const allPublished = count > 0 && published === count;
   const [menu, setMenu] = useState(false);
   const [manage, setManage] = useState(false);
   const [adding, setAdding] = useState(false);
@@ -35,6 +37,20 @@ export default function FolderMenu({ category, categoryName, folder, sets, count
             <button type="button" role="menuitem" onClick={() => { setMenu(false); setRenaming(true); }}>Rename folder</button>
             <button type="button" role="menuitem" onClick={() => { setMenu(false); setManage(true); }}>Manage sets</button>
             <button type="button" role="menuitem" onClick={() => { setMenu(false); setAdding(true); }}>Add set</button>
+            {count > 0 && (
+              <form
+                action={setFolderPublished}
+                onSubmit={(e) => {
+                  if (allPublished && !confirm(`Unpublish folder "${folder}"? Its ${count} set(s) will be hidden from customers.`)) e.preventDefault();
+                  else setMenu(false);
+                }}
+              >
+                <input type="hidden" name="category" value={category} />
+                <input type="hidden" name="folder" value={folder} />
+                <input type="hidden" name="published" value={allPublished ? "0" : "1"} />
+                <button role="menuitem">{allPublished ? "Unpublish folder" : "Publish folder"}</button>
+              </form>
+            )}
             <form
               action={deleteFolder}
               onSubmit={(e) => {

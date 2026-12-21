@@ -531,6 +531,17 @@ export async function renameFolder(_prev, formData) {
   return { ok: true, message: "Folder renamed.", at: Date.now() };
 }
 
+// Publishes or unpublishes every set inside a folder at once (same flag as the per-set Publish/Unpublish).
+export async function setFolderPublished(formData) {
+  await requireRole("admin");
+  const category = Number(formData.get("category"));
+  const name = String(formData.get("folder") || "").trim();
+  if (!(category > 0) || !name) return;
+  await query("UPDATE tests SET is_published = ? WHERE category_id = ? AND folder = ?", [formData.get("published") === "1" ? 1 : 0, category, name]);
+  revalidatePath("/admin", "layout");
+  revalidatePath("/customer", "layout");
+}
+
 export async function deleteFolder(formData) {
   await requireRole("admin");
   const category = Number(formData.get("category"));

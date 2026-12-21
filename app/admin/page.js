@@ -1,4 +1,5 @@
 import PagedList from "@/components/PagedList";
+import CatPopup from "@/components/CatPopup";
 import Link from "next/link";
 import { query } from "@/lib/db";
 import CategoryChecks from "@/components/CategoryChecks";
@@ -70,13 +71,15 @@ export default async function AdminTests({ searchParams }) {
           <ManualSetWizard kind="category" />
         </div>
       </div>
+      <CatPopup />
       <div className="stack" style={{ gap: 14 }}>
         {(() => {
           const cards = groups.map((g) => {
           return (
             <div className="cat-wrap" key={g.id ?? "none"}>
             {g.id && <div className="cat-price-corner"><CategoryPrice category={g.id} name={g.name} cat={g.cat} paidCount={g.sets.filter((t) => paidOf("test", t.id)).length} total={g.sets.length} /></div>}
-            <details className="cat-card" open={String(cat) === String(g.id) || groups.length === 1}>
+            <button type="button" className="cat-close" aria-label="Close" title="Close (Esc)">✕</button>
+            <details className="cat-card" open={String(cat) === String(g.id)}>
               <summary>
                 <div className="pkg-badges">
                   <span className="pkg-badge solid">{g.sets.length} {g.sets.length === 1 ? "set" : "sets"}</span>
@@ -98,21 +101,25 @@ export default async function AdminTests({ searchParams }) {
                     .sort((x, y) => (pos.get(x) ?? 1e9) - (pos.get(y) ?? 1e9) || x.localeCompare(y));
                   return (
                     <SortableFolders key={names.join("|")} category={g.id} names={names}>
-                      {names.map((fname, fi) => {
+                      {names.map((fname) => {
                         const fsets = g.sets.filter((t) => t.folder === fname);
+                        const fpub = fsets.filter((t) => t.is_published).length;
                         return (
                           <div className="folder-wrap" key={fname}>
-                            <details className="folder-card" open={fi === 0} data-drop-folder={fname}>
+                            <details className="folder-card" data-drop-folder={fname}>
                               <summary>
                                 <span className="folder-ico" aria-hidden="true">📁</span>
-                                <strong className="grow">{fname}</strong>
+                                <strong>{fname}</strong>
+                                <span className="list-search-slot grow" />
+                                {fsets.length > 0 && fpub === 0 && <span className="badge">Draft</span>}
+                                {fpub > 0 && fpub < fsets.length && <span className="badge">{fsets.length - fpub} draft</span>}
                                 <span className="muted">{fsets.length} {fsets.length === 1 ? "set" : "sets"}</span>
                                 <span className="cat-chev" aria-hidden="true">⌄</span>
                               </summary>
-                              <PagedList className="cat-sets set-scroll">{fsets.map(setRow)}</PagedList>
+                              <PagedList className="cat-sets set-scroll" search={fsets.map((t, i) => `${i + 1} ${t.title}`)}>{fsets.map(setRow)}</PagedList>
                             </details>
                             <div className="folder-menu">
-                              <FolderMenu key={fsets.map((t) => t.id).join(",")} category={g.id} categoryName={g.name} folder={fname} count={fsets.length} sets={g.sets.map((t) => ({ id: t.id, title: t.title, folder: t.folder || "" }))} />
+                              <FolderMenu key={fsets.map((t) => t.id).join(",")} category={g.id} categoryName={g.name} folder={fname} count={fsets.length} published={fpub} sets={g.sets.map((t) => ({ id: t.id, title: t.title, folder: t.folder || "" }))} />
                             </div>
                           </div>
                         );

@@ -1,4 +1,6 @@
-import { subNameMap } from "@/lib/linked";
+import { Fragment } from "react";
+import { durationLabel, subNameMap } from "@/lib/linked";
+import VariantTabs from "@/components/VariantTabs";
 import { query } from "@/lib/db";
 import { requireRole } from "@/lib/session";
 import BuyConfirm from "@/components/BuyConfirm";
@@ -9,7 +11,9 @@ import { categoryRank, setOrder } from "@/lib/categories";
 export default async function BuyPackages() {
   const label = await subNameMap();
   const rank = await categoryRank();
-  const catName = new Map((await query("SELECT id, name FROM categories")).map((r) => [r.id, r.name]));
+  const catRows = await query("SELECT id, name, link_id, link_rank FROM categories");
+  const catName = new Map(catRows.map((r) => [r.id, r.name]));
+  const catLink = new Map(catRows.map((r) => [r.id, r]));
   const user = await requireRole("customer");
   const [packages, included, titles, mine, pkgCats] = await Promise.all([
     query("SELECT * FROM packages WHERE is_active = 1 ORDER BY price, id"),
@@ -73,11 +77,11 @@ export default async function BuyPackages() {
     const { cats, setCats } = info(p);
     return [...new Set([...cats.map((c) => label(c.category_id, c.category)), ...setCats.map((c) => label(c, catName.get(c)))])].join(", ");
   };
-  const card = (p) => {
+  const card = (p, bare) => {
     const { cats, list, setCats } = info(p);
     const own = mine.find((m) => m.package_id === p.id);
-    return (
-        <div className="pkg" key={p.id} data-cat={pkgLabel(p)} data-find={p.name}>
+    const body = (
+        <>
           {setCats.length > 0 && <h2 className="pkg-cat">{setCats.map((c) => label(c, catName.get(c))).join(", ")}</h2>}
           <div className="pkg-badges">
             <span className="pkg-badge solid">◷ {p.days} {p.days === 1 ? "day" : "days"}</span>
@@ -104,8 +108,9 @@ export default async function BuyPackages() {
             {list.length > 0 && <ul>{list.map((t) => <li key={t.id}>{t.title}{t.category && <span className="muted"> · {label(t.category_id, t.category)}</span>}{t.folder && <span className="muted"> · 📁 {t.folder}</span>}</li>)}</ul>}
             {!p.description && list.length === 0 && <p className="muted">No details yet.</p>}
           </details>
-        </div>
+        </>
       );
+    return bare ? body : <div className="pkg" key={p.id} data-cat={pkgLabel(p)} data-find={p.name}>{body}</div>;
   };
 
   // A grouped category counts as bought when its category-wide package, or every set in it, is active.
@@ -115,7 +120,7 @@ export default async function BuyPackages() {
     return cpOwn?.status === "active" || list.every((x) => mine.some((m) => m.package_id === x.id && m.status === "active"));
   };
 
-  const groupCard = (c, list) => {
+  const groupCard = (c, list, bare) => {
           const p = list[0];
           const sets = list.flatMap((x) => info(x).list).sort(order);
           const cp = catPkg.get(c);
@@ -124,8 +129,8 @@ export default async function BuyPackages() {
           const active = groupActive(c, list);
           const pending = !active && (cpOwn?.status === "pending" || owns.every((o) => o));
           const until = cpOwn?.status === "active" ? cpOwn.expires_at : owns[0]?.expires_at;
-          return (
-            <div className="pkg" key={c} data-cat={label(c, catName.get(c))} data-find={p.name}>
+          const body = (
+            <>
               <div className="pkg-badges">
                 <span className="pkg-badge solid">◷ {p.days} {p.days === 1 ? "day" : "days"}</span>
                 <span className="pkg-badge">{sets.length} {sets.length === 1 ? "set" : "sets"}</span>
@@ -148,17 +153,44 @@ export default async function BuyPackages() {
                 <summary>Learn More</summary>
                 <ul>{sets.map((t) => <li key={t.id}>{t.title}{t.folder && <span className="muted"> · 📁 {t.folder}</span>}</li>)}</ul>
               </details>
-            </div>
+            </>
           );
+          return bare ? body : <div className="pkg" key={c} data-cat={label(c, catName.get(c))} data-find={p.name}>{body}</div>;
   };
 
   // Cards follow the admin's category order (a package ranks by its earliest category).
   // Bought (approved, not expired) packages live under My Packages, so they are left out here, as in the app.
   const pkgRank = (p) => { const { cats, setCats } = info(p); return Math.min(1e9, ...cats.map((c) => rank(c.category_id)), ...setCats.map(rank)); };
-  const entries = [
-    ...[...groups].filter(([c, list]) => !groupActive(c, list)).map(([c, list]) => ({ r: rank(c), id: list[0].id, cat: label(c, catName.get(c)), node: groupCard(c, list) })),
-    ...standalone.filter((p) => !mine.some((m) => m.package_id === p.id && m.status === "active")).map((p) => ({ r: pkgRank(p), id: p.id, cat: pkgLabel(p), node: card(p) })),
+  // A card tied to exactly one category carries that category's link (copies made by "Copy category", e.g. 1/2/3 week packages).
+  const pkgCat = (p) => { const { cats, setCats } = info(p); const ids = [...cats.map((c) => c.category_id), ...setCats]; return ids.length === 1 ? ids[0] : null; };
+  const linkOf = (c) => (c != null ? catLink.get(c) ?? null : null);
+  const all = [
+    ...[...groups].filter(([c, list]) => !groupActive(c, list)).map(([c, list]) => ({ r: rank(c), id: list[0].id, cat: label(c, catName.get(c)), find: list[0].name, link: linkOf(c), days: list[0].days, price: list[0].price, node: groupCard(c, list), body: () => groupCard(c, list, true) })),
+    ...standalone.filter((p) => !mine.some((m) => m.package_id === p.id && m.status === "active")).map((p) => ({ r: pkgRank(p), id: p.id, cat: pkgLabel(p), find: p.name, link: linkOf(pkgCat(p)), days: p.days, price: p.price, node: card(p), body: () => card(p, true) })),
   ].sort((a, b) => a.r - b.r || a.id - b.id);
+  // Linked cards merge into one card (at the first one's place) with a pill per length/price.
+  const byLink = new Map();
+  for (const e of all) if (e.link?.link_id) byLink.set(e.link.link_id, [...(byLink.get(e.link.link_id) || []), e]);
+  const entries = [];
+  for (const e of all) {
+    const m = e.link?.link_id ? byLink.get(e.link.link_id) : null;
+    if (!m || m.length === 1) { entries.push(e); continue; }
+    if (m[0] !== e) continue;
+    const vs = [...m].sort((a, b) => (Number(a.days) || 1e9) - (Number(b.days) || 1e9) || Number(a.price) - Number(b.price) || a.id - b.id);
+    const lead = [...m].sort((a, b) => (Number(a.link.link_rank) || 0) - (Number(b.link.link_rank) || 0))[0];
+    const cat = catName.get(lead.link.id) || lead.cat;
+    entries.push({
+      ...e,
+      cat,
+      node: (
+        <div className="pkg" key={`link:${e.link.link_id}`} data-cat={cat} data-find={vs.map((v) => `${v.cat} ${v.find}`).join(" ")}>
+          <VariantTabs labels={vs.map((v) => [durationLabel(v.days), Number(v.price)].filter((x) => x != null).join(" · "))} itemClass="pkg-variant">
+            {vs.map((v) => <Fragment key={v.id}>{v.body()}</Fragment>)}
+          </VariantTabs>
+        </div>
+      ),
+    });
+  }
   const options = [...new Set(entries.map((e) => e.cat))];
 
   return (

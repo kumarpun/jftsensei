@@ -15,6 +15,7 @@ import ManualSetWizard from "@/components/ManualSetWizard";
 import SubmitButton from "@/components/SubmitButton";
 import DurationFields from "@/components/DurationFields";
 import { formatDuration } from "@/lib/duration";
+import { durationLabel } from "@/lib/linked";
 
 export default async function AdminTests({ searchParams }) {
   const { cat } = await searchParams;
@@ -23,7 +24,7 @@ export default async function AdminTests({ searchParams }) {
            (SELECT COUNT(*) FROM attempts a WHERE a.test_id = t.id) AS attempt_count
     FROM tests t ORDER BY t.position = 0, t.position, t.id ASC`);
   const folderRows = await query("SELECT category_id, name, position FROM folders");
-  const catRows = await query("SELECT id, name, price, original_price, days, duration_seconds, position, sub_name FROM categories");
+  const catRows = await query("SELECT id, name, price, original_price, days, duration_seconds, position, sub_name, link_id, link_rank FROM categories");
   // Categories are identified by id (names may repeat). Sets without a category go in a trailing group with id null.
   const groups = catRows
     .map((c) => ({ id: c.id, name: c.name, cat: c, sets: tests.filter((t) => t.category_id === c.id) }))
@@ -35,6 +36,10 @@ export default async function AdminTests({ searchParams }) {
      UNION ALL
      SELECT CAST(pt.test_id AS CHAR), 'test', p.* FROM package_tests pt JOIN packages p ON p.id = pt.package_id`
   );
+  // Linked copies (made by "Copy category", e.g. 1/2/3 week packages) are shown together in one grouped box, one slim row each.
+  const linkSize = new Map();
+  for (const c of catRows) if (c.link_id) linkSize.set(c.link_id, (linkSize.get(c.link_id) || 0) + 1);
+  const grouped = (c) => !!c?.link_id && linkSize.get(c.link_id) > 1;
   const paidOf = (kind, target) => pkgRows.find((r) => r.kind === kind && String(r.target) === String(target));
 
   const setRow = (t, i) => (
@@ -85,7 +90,8 @@ export default async function AdminTests({ searchParams }) {
                   <span className="pkg-badge solid">{g.sets.length} {g.sets.length === 1 ? "set" : "sets"}</span>
                   {g.id && <span className={`pkg-badge cat-price-inline${g.cat?.price != null ? " priced" : ""}`}>{g.cat?.price != null ? `Price ${Number(g.cat.price)} · ${g.cat.days}d · ${g.sets.filter((t) => paidOf("test", t.id)).length}/${g.sets.length} paid` : "No price set"}</span>}
                 </div>
-                <div className="cat-title">{g.name || "No category"}{g.cat?.sub_name && <> (<strong>{g.cat.sub_name}</strong>)</>}</div>
+                {grouped(g.cat) && <div className="cat-title cat-title-short">{durationLabel(g.cat.days) || g.cat.sub_name || g.name}</div>}
+                <div className={`cat-title${grouped(g.cat) ? " cat-title-full" : ""}`}>{g.name || "No category"}{g.cat?.sub_name && <> (<strong>{g.cat.sub_name}</strong>)</>}</div>
                 <span className="cat-more">Manage sets <span className="cat-chev" aria-hidden="true">⌄</span></span>
               </summary>
               <SetDnd><div className="cat-sets">
@@ -134,9 +140,32 @@ export default async function AdminTests({ searchParams }) {
           );
           });
           const named = groups.map((g, i) => [g, cards[i]]).filter(([g]) => g.id);
+          // A linked group takes one sortable slot named by its members' ids joined with "," (saveCategoryOrder expands it).
+          const slots = [];
+          const byLink = new Map();
+          for (const [g, c] of named) {
+            const link = grouped(g.cat) ? g.cat.link_id : null;
+            if (link && byLink.has(link)) byLink.get(link).push([g, c]);
+            else { const m = [[g, c]]; if (link) byLink.set(link, m); slots.push(m); }
+          }
+          const items = slots.map((m) => {
+            if (m.length === 1) return { name: String(m[0][0].id), label: m[0][0].name, node: m[0][1] };
+            m.sort(([a], [b]) => (Number(a.cat.days) || 1e9) - (Number(b.cat.days) || 1e9) || (Number(a.cat.price) || 0) - (Number(b.cat.price) || 0) || a.id - b.id);
+            const lead = [...m].sort(([a], [b]) => (Number(a.cat.link_rank) || 0) - (Number(b.cat.link_rank) || 0))[0][0];
+            return {
+              name: m.map(([g]) => g.id).join(","),
+              label: lead.name,
+              node: (
+                <div className="cat-group" key="group">
+                  <div className="cat-group-head"><strong>{lead.name}</strong><span className="muted">{m.length} packages · {m[0][0].sets.length} sets each</span></div>
+                  {m.map(([, c]) => c)}
+                </div>
+              ),
+            };
+          });
           return (
             <>
-              <SortableFolders key={named.map(([g]) => g.id).join("|")} kind="category" names={named.map(([g]) => String(g.id))} labels={named.map(([g]) => g.name)}>{named.map(([, c]) => c)}</SortableFolders>
+              <SortableFolders key={items.map((x) => x.name).join("|")} kind="category" names={items.map((x) => x.name)} labels={items.map((x) => x.label)}>{items.map((x) => x.node)}</SortableFolders>
               {groups.map((g, i) => (g.id ? null : cards[i]))}
             </>
           );

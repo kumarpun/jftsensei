@@ -3,6 +3,8 @@ import { fmtDate } from "@/lib/dates";
 import { togglePdfVisible, deletePdf } from "@/app/actions";
 import PdfUploadModal from "@/components/PdfUploadModal";
 import ConfirmButton from "@/components/ConfirmButton";
+import PdfEditModal from "@/components/PdfEditModal";
+import PdfRows from "@/components/PdfRows";
 
 export default async function AdminPdfs() {
   const items = await allPdfs();
@@ -20,12 +22,17 @@ export default async function AdminPdfs() {
         <div className="table-wrap">
           <table>
             <thead><tr><th>PDF</th><th>Type</th><th>Status</th><th>Uploaded</th><th /></tr></thead>
-            <tbody>
+            <PdfRows key={items.map((p) => p.id).join("|")} ids={items.map((p) => p.id)}>
               {items.map((p) => (
                 <tr key={p.id}>
                   <td data-label="PDF">
-                    <a href={`/pdf/${p.id}`} target="_blank" rel="noopener noreferrer"><strong>📄 {p.title}</strong></a>
-                    <div className="muted">{fmtSize(p.size)}</div>
+                    <div className="pdf-cell">
+                      <span className="pdf-grip" aria-hidden="true" title="Drag to reorder">⠿</span>
+                      <div>
+                        <a href={`/pdf/${p.id}`} target="_blank" rel="noopener noreferrer"><strong>📄 {p.title}</strong></a>
+                        <div className="muted">{fmtSize(p.size)}</div>
+                      </div>
+                    </div>
                   </td>
                   <td data-label="Type">
                     <div className="row" style={{ gap: 6, flexWrap: "wrap" }}>
@@ -43,15 +50,18 @@ export default async function AdminPdfs() {
                   </td>
                   <td data-label="Uploaded">{fmtDate(p.created_at)}</td>
                   <td className="actions">
-                    <form action={deletePdf} style={{ display: "flex", justifyContent: "flex-end" }}>
-                      <input type="hidden" name="id" value={p.id} />
-                      <ConfirmButton className="sm danger" message={`Delete "${p.title}"?`}>Delete</ConfirmButton>
-                    </form>
+                    <div className="row" style={{ gap: 8, justifyContent: "flex-end", flexWrap: "nowrap" }}>
+                      <PdfEditModal kinds={PDF_KINDS} pdf={{ id: p.id, title: p.title, kinds: pdfKinds(p.kind) }} />
+                      <form action={deletePdf} style={{ display: "flex" }}>
+                        <input type="hidden" name="id" value={p.id} />
+                        <ConfirmButton className="sm danger" message={`Delete "${p.title}"?`}>Delete</ConfirmButton>
+                      </form>
+                    </div>
                   </td>
                 </tr>
               ))}
-              {items.length === 0 && <tr><td className="empty" colSpan={5}>No PDFs yet.</td></tr>}
-            </tbody>
+            </PdfRows>
+            {items.length === 0 && <tbody><tr><td className="empty" colSpan={5}>No PDFs yet.</td></tr></tbody>}
           </table>
         </div>
       </div>

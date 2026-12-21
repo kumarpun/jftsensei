@@ -803,3 +803,42 @@ table.compact button.sm { min-height: 0; padding: 3px 10px; font-size: 12px; }
 @media (max-width: 720px) { table.compact td { padding: 3px 0; } }
 table.compact td > strong + .muted { display: inline; margin-left: 6px; font-size: 12px; }
 .pager select.sm { min-height: 24px; padding: 2px 6px; font-size: 12px; margin-right: auto; width: auto; }
+
+/* Admin PDFs: drag rows by the grip to reorder (components/PdfRows). */
+.pdf-cell { display: flex; align-items: flex-start; gap: 10px; }
+.pdf-grip { cursor: grab; color: var(--muted, #8a94a6); font-size: 16px; line-height: 1.4; user-select: none; padding: 0 2px; }
+.pdf-grip:active { cursor: grabbing; }
+tr.pdf-dragging { opacity: .45; }
+tr.pdf-drop-before > td { box-shadow: inset 0 3px 0 var(--primary, #4f46e5); }
+tr.pdf-drop-after > td { box-shadow: inset 0 -3px 0 var(--primary, #4f46e5); }
+tbody.pdf-saving { opacity: .7; pointer-events: none; }
+
+/* Linked category copies (1/2/3 week packages): one card, a pill per copy */
+.variant-tabs { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 8px; }
+.pkg > .variant-tabs { grid-column: 1 / -1; margin: 0; }
+.variant-tab { min-height: 32px; padding: 4px 14px; border-radius: 999px; border: 1px solid var(--border); background: var(--surface-2); color: var(--muted); font-size: 13px; font-weight: 600; cursor: pointer; }
+.variant-tab:hover { color: var(--text); }
+.variant-tab.on { background: var(--ok); border-color: var(--ok); color: #fff; }
+.pkg-variant { display: contents; }
+.pkg-variant[hidden] { display: none; }
+
+/* Admin: linked category copies (1/2/3 week packages) in one grouped box, one slim row each */
+.cat-group { border: 1.5px solid var(--ok); border-radius: 14px; padding: 10px 12px; display: grid; gap: 8px; }
+.cat-group-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; padding: 0 4px; font-size: 16px; }
+.cat-group-head .muted { font-size: 12px; }
+.cat-group .cat-card { border: 1px solid var(--border); padding: 8px 12px; }
+.cat-group .cat-card > summary { flex-direction: row; flex-wrap: wrap; align-items: center; gap: 6px 12px; min-height: 30px; padding-right: 380px; }
+.cat-group .cat-title { order: -1; padding-right: 0; font-size: 15px; }
+.cat-group .cat-more { margin-left: auto; }
+.cat-group .cat-wrap:has(> .cat-card[open]) > .cat-card { border: 1.5px solid var(--ok); }
+@media (max-width: 640px) { .cat-group .cat-card > summary { padding-right: 44px; } .cat-group .cat-more { margin-left: 0; } }
+/* Grouped rows show the short duration title; the pop-up shows the full category (sub-category) name. */
+.cat-group .cat-title-full { display: none; }
+.cat-group .cat-wrap:has(> .cat-card[open]) .cat-title-short { display: none; }
+.cat-group .cat-wrap:has(> .cat-card[open]) .cat-title-full { display: block; flex-basis: 100%; }
+/* In the category pop-up, "Manage sets ⌃" is redundant (✕, Esc or a click outside closes it). */
+.cat-wrap:has(> .cat-card[open]) > .cat-card > summary .cat-more { display: none; }
+/* In the category pop-up, set rows get roomier and the folder list uses the pop-up's full height (the pop-up scrolls). */
+.cat-wrap:has(> .cat-card[open]) .set-scroll { max-height: none; overflow: visible; }
+.cat-wrap:has(> .cat-card[open]) .set-scroll .cat-set { min-height: 38px; padding: 3px 10px; font-size: 13px; gap: 8px; }
+.cat-wrap:has(> .cat-card[open]) .set-scroll { display: grid; gap: 5px; }

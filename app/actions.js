@@ -502,7 +502,8 @@ export async function moveSet(setId, folder, anchorId, after) {
 export async function saveCategoryOrder(ids) {
   await requireRole("admin");
   if (!Array.isArray(ids)) return;
-  for (const [i, v] of ids.entries()) {
+  // A linked-category group arrives as "12,15,18": its members take consecutive positions.
+  for (const [i, v] of ids.flatMap((x) => String(x).split(",")).entries()) {
     const id = Number(v);
     if (Number.isInteger(id) && id > 0) await query("UPDATE categories SET position = ? WHERE id = ?", [i + 1, id]);
   }
@@ -880,6 +881,32 @@ export async function createBlobPdf({ title, kinds, url, size, name }) {
 export async function togglePdfVisible(formData) {
   await requireRole("admin");
   await query("UPDATE pdfs SET visible = 1 - visible WHERE id = ?", [Number(formData.get("id"))]);
+  revalidatePath("/admin/pdfs");
+  revalidatePath("/customer");
+}
+
+export async function updatePdf(formData) {
+  await requireRole("admin");
+  const id = Number(formData.get("id"));
+  const title = String(formData.get("title") || "").trim().slice(0, 200);
+  if (!(id > 0) || !title) return { error: "Title is required." };
+  await ensurePdfs();
+  await query("UPDATE pdfs SET title = ?, kind = ? WHERE id = ?", [title, pdfKinds(formData.getAll("kind")).join(","), id]);
+  revalidatePath("/admin/pdfs");
+  revalidatePath("/customer");
+  return { ok: true };
+}
+
+// Saves the order dragged on /admin/pdfs: ids top to bottom become positions 1..n.
+export async function reorderPdfs(ids) {
+  await requireRole("admin");
+  const list = [...new Set((Array.isArray(ids) ? ids : []).map(Number).filter((n) => Number.isInteger(n) && n > 0))];
+  if (!list.length) return;
+  await ensurePdfs();
+  await query(
+    `UPDATE pdfs SET position = CASE id ${list.map(() => "WHEN ? THEN ?").join(" ")} END WHERE id IN (${list.map(() => "?").join(",")})`,
+    [...list.flatMap((id, i) => [id, i + 1]), ...list]
+  );
   revalidatePath("/admin/pdfs");
   revalidatePath("/customer");
 }

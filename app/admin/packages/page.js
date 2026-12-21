@@ -66,7 +66,7 @@ export default async function AdminPurchases() {
                           <button name="decision" value="reject" className="sm danger">Reject</button>
                         </>
                       ) : (
-                        <ConfirmButton name="decision" value="remove" className="sm danger" message={`Remove ${p.package_name} from ${p.user_name || p.username}? They will lose access to it.`}>Remove</ConfirmButton>
+                        <ConfirmButton name="decision" value="remove" className="sm danger" title="Remove purchase?" message={`${p.user_name || p.username} will lose access to ${p.package_name}.`}>Remove</ConfirmButton>
                       )}
                     </form>
                   </td>

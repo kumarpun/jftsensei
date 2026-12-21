@@ -842,3 +842,11 @@ tbody.pdf-saving { opacity: .7; pointer-events: none; }
 .cat-wrap:has(> .cat-card[open]) .set-scroll { max-height: none; overflow: visible; }
 .cat-wrap:has(> .cat-card[open]) .set-scroll .cat-set { min-height: 38px; padding: 3px 10px; font-size: 13px; gap: 8px; }
 .cat-wrap:has(> .cat-card[open]) .set-scroll { display: grid; gap: 5px; }
+
+/* Confirm popup (ConfirmButton) */
+.confirm-modal { max-width: 400px; }
+.confirm-modal p { line-height: 1.5; overflow-wrap: anywhere; }
+.confirm-actions { display: flex; gap: 10px; width: 100%; margin-top: 8px; }
+.confirm-actions button { flex: 1; margin-top: 0; min-height: 42px; border-radius: 12px; font-weight: 700; }
+.confirm-actions .confirm-yes { background: var(--danger); border-color: var(--danger); color: #fff; }
+.confirm-actions .confirm-yes:hover { filter: brightness(1.08); }

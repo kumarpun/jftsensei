@@ -1,6 +1,7 @@
 import { query } from "@/lib/db";
 import { fmtDate } from "@/lib/dates";
 import { reviewPurchase } from "@/app/actions";
+import ConfirmButton from "@/components/ConfirmButton";
 
 export default async function AdminPurchases() {
   const purchases = await query(
@@ -65,7 +66,7 @@ export default async function AdminPurchases() {
                           <button name="decision" value="reject" className="sm danger">Reject</button>
                         </>
                       ) : (
-                        <button name="decision" value="remove" className="sm danger">Remove</button>
+                        <ConfirmButton name="decision" value="remove" className="sm danger" message={`Remove ${p.package_name} from ${p.user_name || p.username}? They will lose access to it.`}>Remove</ConfirmButton>
                       )}
                     </form>
                   </td>

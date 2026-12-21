@@ -6,7 +6,15 @@ import { categoryRank, setOrder } from "@/lib/categories";
 export const GET = route(async ({ user }) => {
   const label = await subNameMap();
   const rank = await categoryRank();
-  const catName = new Map((await query("SELECT id, name FROM categories")).map((r) => [r.id, r.name]));
+  const catRows = await query("SELECT id, name, link_id, link_rank FROM categories");
+  const catName = new Map(catRows.map((r) => [r.id, r.name]));
+  const catById = new Map(catRows.map((r) => [r.id, r]));
+  // A card tied to exactly one category carries that category's link (copies made by "Copy category", e.g. 1/2/3 week
+  // packages) so the app can merge linked cards into one card with a choice per length/price.
+  const linkJson = (c) => {
+    const r = c != null ? catById.get(c) : null;
+    return r?.link_id ? { linkId: String(r.link_id), linkRank: Number(r.link_rank) || 0, linkName: r.name } : {};
+  };
   const [packages, titles, mine, included, pkgCats] = await Promise.all([
     query("SELECT * FROM packages WHERE is_active = 1 ORDER BY price, id"),
     query(
@@ -77,11 +85,13 @@ export const GET = route(async ({ user }) => {
       setCategories: [],
       myStatus: active ? "active" : pending ? "pending" : null,
       expiresAt: active ? (cpOwn?.status === "active" ? cpOwn.expires_at : owns[0]?.expires_at) : null,
+      ...linkJson(c),
     };
   });
   const standaloneJson = (p) => {
     const own = mine.find((m) => m.package_id === p.id);
     const { cats, setCats } = kind(p);
+    const ids = [...cats.map((c) => c.category_id), ...setCats];
     return {
       id: p.id,
       name: p.name,
@@ -95,6 +105,7 @@ export const GET = route(async ({ user }) => {
       setCategories: setCats.map((c) => label(c, catName.get(c))),
       myStatus: own ? own.status : null, // "pending" | "active" | null
       expiresAt: own?.status === "active" ? own.expires_at : null,
+      ...linkJson(ids.length === 1 ? ids[0] : null),
     };
   };
   // Follow the admin's category order (a package ranks by its earliest category).

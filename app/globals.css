@@ -826,6 +826,11 @@ tbody.pdf-saving { opacity: .7; pointer-events: none; }
 .cat-group { border: 1.5px solid var(--ok); border-radius: 14px; padding: 10px 12px; display: grid; gap: 8px; }
 .cat-group-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; padding: 0 4px; font-size: 16px; }
 .cat-group-head .muted { font-size: 12px; }
+/* A linked group is collapsible (closed by default; opens itself when one of its categories is the open pop-up). */
+.cat-group-head { cursor: pointer; list-style: none; align-items: center; }
+.cat-group-head::-webkit-details-marker { display: none; }
+.cat-group-head .cat-chev { margin-left: auto; }
+.cat-group[open] > .cat-group-head .cat-chev { transform: rotate(180deg); }
 .cat-group .cat-card { border: 1px solid var(--border); padding: 8px 12px; }
 .cat-group .cat-card > summary { flex-direction: row; flex-wrap: wrap; align-items: center; gap: 6px 12px; min-height: 30px; padding-right: 380px; }
 .cat-group .cat-title { order: -1; padding-right: 0; font-size: 15px; }
@@ -850,3 +855,8 @@ tbody.pdf-saving { opacity: .7; pointer-events: none; }
 .confirm-actions button { flex: 1; margin-top: 0; min-height: 42px; border-radius: 12px; font-weight: 700; }
 .confirm-actions .confirm-yes { background: var(--danger); border-color: var(--danger); color: #fff; }
 .confirm-actions .confirm-yes:hover { filter: brightness(1.08); }
+
+/* "‹ All folders" in an open folder's header: clicking it closes the folder, showing the other folders again. */
+.folder-back { display: none; padding: 4px 12px; border: 1px solid var(--ok); border-radius: 999px; background: var(--ok-soft); font-size: 12.5px; font-weight: 700; color: var(--ok); white-space: nowrap; }
+.folder-back:hover { background: var(--ok); color: #fff; }
+.folder-card[open] > summary .folder-back { display: inline-block; }

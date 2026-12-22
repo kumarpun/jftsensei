@@ -1,13 +1,15 @@
 "use client";
 
 import { useActionState, useEffect, useState } from "react";
-import { copyCategory, deleteCategory, renameCategory, setCategoryPrice, setCategoryTime } from "@/app/actions";
+import { copyCategory, deleteCategory, renameCategory, setCategoryPrice, setCategoryPublished, setCategoryTime } from "@/app/actions";
+import ConfirmButton from "@/components/ConfirmButton";
 import DurationFields from "@/components/DurationFields";
 import { formatDuration } from "@/lib/duration";
 
 // Category settings: default price (sets made paid inside it use it) and time limit (every set inside it uses it).
 // A 3-dot menu opens a pop-up for each.
-export default function CategoryPrice({ category, name, cat, paidCount, total }) {
+export default function CategoryPrice({ category, name, cat, paidCount, total, publishedCount = 0 }) {
+  const allPublished = total > 0 && publishedCount === total;
   const [state, action, pending] = useActionState(setCategoryPrice, null);
   const [dismissedAt, setDismissedAt] = useState(0);
   const [menu, setMenu] = useState(false);
@@ -78,7 +80,12 @@ export default function CategoryPrice({ category, name, cat, paidCount, total })
         {priced ? `Price ${Number(cat.price)} · ${cat.days}d · ${paidCount}/${total} sets paid` : "No price set"}
       </span>
       {limit > 0 && <span className="badge">{formatDuration(limit)}</span>}
-      <button type="button" className="setmenu-btn" aria-haspopup="menu" aria-expanded={menu} aria-label="Category options" onClick={(e) => { setUp(window.innerHeight - e.currentTarget.getBoundingClientRect().bottom < 260); setMenu((m) => !m); }}>⋮</button>
+      {total > 0 && (
+        <span className={`badge ${allPublished ? "ok" : ""}`}>
+          {allPublished ? "Published" : publishedCount === 0 ? "Draft" : `${publishedCount}/${total} published`}
+        </span>
+      )}
+      <button type="button" className="setmenu-btn" aria-haspopup="menu" aria-expanded={menu} aria-label="Category options" onClick={(e) => { setUp(window.innerHeight - e.currentTarget.getBoundingClientRect().bottom < 300); setMenu((m) => !m); }}>⋮</button>
       {menu && (
         <>
           <div className="setmenu-shade" onClick={() => setMenu(false)} />
@@ -86,6 +93,23 @@ export default function CategoryPrice({ category, name, cat, paidCount, total })
             <button type="button" role="menuitem" onClick={() => { setMenu(false); setROpen(true); }}><span className="mi">✎</span>Rename / sub name</button>
             <button type="button" role="menuitem" onClick={() => { setMenu(false); setOpen(true); }}><span className="mi">₹</span>Price / days</button>
             <button type="button" role="menuitem" onClick={() => { setMenu(false); setTOpen(true); }}><span className="mi">⏱</span>Set time limit</button>
+            {total > 0 && (
+              <form action={setCategoryPublished} onSubmit={() => setMenu(false)}>
+                <input type="hidden" name="category" value={category} />
+                <input type="hidden" name="published" value={allPublished ? "0" : "1"} />
+                {allPublished ? (
+                  <ConfirmButton
+                    role="menuitem"
+                    title="Unpublish category?"
+                    message={`All ${total} set(s) in "${name}", including sets inside folders, will be hidden from customers.`}
+                    confirmLabel="Unpublish"
+                    icon={<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M17.94 17.94A10 10 0 0 1 12 20c-7 0-11-8-11-8a18 18 0 0 1 5.06-5.94" /><path d="M9.9 4.24A9 9 0 0 1 12 4c7 0 11 8 11 8a18 18 0 0 1-2.16 3.19" /><path d="M14.12 14.12a3 3 0 1 1-4.24-4.24" /><path d="M1 1l22 22" /></svg>}
+                  ><span className="mi">◌</span>Unpublish category</ConfirmButton>
+                ) : (
+                  <button role="menuitem"><span className="mi">●</span>Publish category{publishedCount > 0 ? ` (${total - publishedCount} draft)` : ""}</button>
+                )}
+              </form>
+            )}
             <form action={copyCategory} onSubmit={(e) => { if (!confirm(`Copy "${name}" with all its sets?`)) e.preventDefault(); }}>
               <input type="hidden" name="category" value={category} />
               <button role="menuitem"><span className="mi">⧉</span>Copy category</button>

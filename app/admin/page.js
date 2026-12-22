@@ -82,7 +82,7 @@ export default async function AdminTests({ searchParams }) {
           const cards = groups.map((g) => {
           return (
             <div className="cat-wrap" key={g.id ?? "none"}>
-            {g.id && <div className="cat-price-corner"><CategoryPrice category={g.id} name={g.name} cat={g.cat} paidCount={g.sets.filter((t) => paidOf("test", t.id)).length} total={g.sets.length} /></div>}
+            {g.id && <div className="cat-price-corner"><CategoryPrice category={g.id} name={g.name} cat={g.cat} paidCount={g.sets.filter((t) => paidOf("test", t.id)).length} total={g.sets.length} publishedCount={g.sets.filter((t) => t.is_published).length} /></div>}
             <button type="button" className="cat-close" aria-label="Close" title="Close (Esc)">✕</button>
             <details className="cat-card" open={String(cat) === String(g.id)}>
               <summary>
@@ -97,8 +97,8 @@ export default async function AdminTests({ searchParams }) {
               <SetDnd><div className="cat-sets">
                 {g.id && (
                   <div className="row" style={{ gap: 8 }}>
-                    <ManualSetWizard kind="set" category={g.id} categoryName={g.name} />
                     <ManualSetWizard kind="folder" category={g.id} categoryName={g.name} />
+                    <ManualSetWizard kind="set" category={g.id} categoryName={g.name} />
                   </div>
                 )}
                 {g.id && (() => {
@@ -114,6 +114,7 @@ export default async function AdminTests({ searchParams }) {
                           <div className="folder-wrap" key={fname}>
                             <details className="folder-card" data-drop-folder={fname}>
                               <summary>
+                                {names.length > 1 && <span className="folder-back" title="Back to all folders">‹ All folders</span>}
                                 <span className="folder-ico" aria-hidden="true">📁</span>
                                 <strong>{fname}</strong>
                                 <span className="list-search-slot grow" />
@@ -156,10 +157,10 @@ export default async function AdminTests({ searchParams }) {
               name: m.map(([g]) => g.id).join(","),
               label: lead.name,
               node: (
-                <div className="cat-group" key="group">
-                  <div className="cat-group-head"><strong>{lead.name}</strong><span className="muted">{m.length} packages · {m[0][0].sets.length} sets each</span></div>
+                <details className="cat-group" key="group" open={m.some(([g]) => String(cat) === String(g.id))}>
+                  <summary className="cat-group-head"><strong>{lead.name}</strong><span className="muted">{m.length} packages · {m[0][0].sets.length} sets each</span><span className="cat-chev" aria-hidden="true">⌄</span></summary>
                   {m.map(([, c]) => c)}
-                </div>
+                </details>
               ),
             };
           });

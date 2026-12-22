@@ -176,7 +176,7 @@ export async function createTest(formData) {
     revalidatePath("/admin", "layout");
     redirect(`/admin?cat=${newCat.id}`);
   }
-  // Optional Google Form link: the set is created ready to publish and we stay on the dashboard.
+  // Optional Google Form link: the set is created (unpublished until the admin publishes it) and we stay on the dashboard.
   const rawLink = String(formData.get("form_url") || "").trim();
   const link = rawLink ? cleanFormUrl(rawLink) : "";
   if (rawLink && (!link || link.length > 500)) return;
@@ -187,11 +187,11 @@ export async function createTest(formData) {
     const seconds = Number(catRow?.duration_seconds) || 0;
     const res = link
       ? await query(
-          "INSERT INTO tests (title, description, duration_seconds, duration_minutes, form_url, category, category_id, folder, is_published) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1)",
+          "INSERT INTO tests (title, description, duration_seconds, duration_minutes, form_url, category, category_id, folder, is_published) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0)",
           [title, String(formData.get("description") || ""), seconds, Math.ceil(seconds / 60), link, category?.name ?? null, category?.id ?? null, category ? folder : null]
         )
       : await query(
-          "INSERT INTO tests (title, description, duration_seconds, duration_minutes, category, category_id, folder, is_published) VALUES (?, ?, ?, ?, ?, ?, ?, 1)",
+          "INSERT INTO tests (title, description, duration_seconds, duration_minutes, category, category_id, folder, is_published) VALUES (?, ?, ?, ?, ?, ?, ?, 0)",
           [title, String(formData.get("description") || ""), seconds, Math.ceil(seconds / 60), category?.name ?? null, category?.id ?? null, category ? folder : null]
         );
     ids.push(res.insertId);
@@ -539,6 +539,16 @@ export async function setFolderPublished(formData) {
   const name = String(formData.get("folder") || "").trim();
   if (!(category > 0) || !name) return;
   await query("UPDATE tests SET is_published = ? WHERE category_id = ? AND folder = ?", [formData.get("published") === "1" ? 1 : 0, category, name]);
+  revalidatePath("/admin", "layout");
+  revalidatePath("/customer", "layout");
+}
+
+// Publishes or unpublishes every set in a category at once: sets inside its folders and loose sets alike.
+export async function setCategoryPublished(formData) {
+  await requireRole("admin");
+  const category = Number(formData.get("category"));
+  if (!(category > 0)) return;
+  await query("UPDATE tests SET is_published = ? WHERE category_id = ?", [formData.get("published") === "1" ? 1 : 0, category]);
   revalidatePath("/admin", "layout");
   revalidatePath("/customer", "layout");
 }

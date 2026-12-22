@@ -5,7 +5,7 @@ import { createPortal } from "react-dom";
 
 // Submit button that asks for confirmation (styled popup) before the surrounding form posts.
 // The form is submitted with this button as submitter, so its name/value still reach the action.
-export default function ConfirmButton({ message, title = "Are you sure?", confirmLabel, children, ...props }) {
+export default function ConfirmButton({ message, title = "Are you sure?", confirmLabel, icon, children, ...props }) {
   const btn = useRef(null);
   const [open, setOpen] = useState(false);
 
@@ -31,7 +31,7 @@ export default function ConfirmButton({ message, title = "Are you sure?", confir
         <div className="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="confirm-title" onMouseDown={(e) => e.target === e.currentTarget && setOpen(false)}>
           <div className="modal confirm-modal">
             <div className="modal-icon" aria-hidden="true">
-              <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M3 6h18" /><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" /><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" /></svg>
+              {icon || <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M3 6h18" /><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" /><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" /></svg>}
             </div>
             <h2 id="confirm-title">{title}</h2>
             <p className="muted">{message}</p>

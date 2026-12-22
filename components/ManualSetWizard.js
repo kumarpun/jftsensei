@@ -45,7 +45,7 @@ export default function ManualSetWizard({ kind = "set", category = "", categoryN
           ) : (
             <div className="stack">
               <input type="hidden" name="categories" value={category} />
-              <label>Set title<input name="title" placeholder="e.g. Set 01" /></label>
+              <label>Set title<input name="title" required maxLength={200} pattern=".*\S.*" title="Enter a set name" placeholder="e.g. Set 01" /></label>
               <div>
                 <button type="button" className={`pkg-badge link-badge${link ? " on" : ""}`} aria-pressed={link} onClick={() => setLink((v) => !v)}>Google link</button>
               </div>

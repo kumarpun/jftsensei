@@ -169,7 +169,7 @@ export async function createTest(formData) {
     redirect(`/admin?cat=${cats[0].id}`);
   }
   const folder = String(formData.get("folder") || "").trim().slice(0, 100) || null;
-  const title = String(formData.get("title") || "").trim() || (newName ? "" : "Untitled set");
+  const title = String(formData.get("title") || "").trim().slice(0, 200);
   if (!title) {
     // Category only: no set is created; sets are added later from inside the category.
     if (!newCat) return;

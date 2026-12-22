@@ -60,6 +60,13 @@ export default async function AdminTests({ searchParams }) {
     </div>
   );
 
+  // A category's folders in their saved order (folders with no saved position last, by name).
+  const folderNames = (g) => {
+    const pos = new Map(folderRows.filter((f) => f.category_id === g.id).map((f) => [f.name, Number(f.position) || 1e9]));
+    return [...new Set([...pos.keys(), ...g.sets.map((t) => t.folder).filter(Boolean)])]
+      .sort((x, y) => (pos.get(x) ?? 1e9) - (pos.get(y) ?? 1e9) || x.localeCompare(y));
+  };
+
   return (
     <>
       <div className="page-head">
@@ -98,13 +105,11 @@ export default async function AdminTests({ searchParams }) {
                 {g.id && (
                   <div className="row" style={{ gap: 8 }}>
                     <ManualSetWizard kind="folder" category={g.id} categoryName={g.name} />
-                    <ManualSetWizard kind="set" category={g.id} categoryName={g.name} />
+                    <ManualSetWizard kind="set" category={g.id} categoryName={g.name} folders={folderNames(g)} />
                   </div>
                 )}
                 {g.id && (() => {
-                  const pos = new Map(folderRows.filter((f) => f.category_id === g.id).map((f) => [f.name, Number(f.position) || 1e9]));
-                  const names = [...new Set([...pos.keys(), ...g.sets.map((t) => t.folder).filter(Boolean)])]
-                    .sort((x, y) => (pos.get(x) ?? 1e9) - (pos.get(y) ?? 1e9) || x.localeCompare(y));
+                  const names = folderNames(g);
                   return (
                     <SortableFolders key={names.join("|")} category={g.id} names={names}>
                       {names.map((fname) => {

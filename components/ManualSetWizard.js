@@ -6,7 +6,7 @@ import { createTest } from "@/app/actions";
 
 // Pop-up form. kind="category": only a category name (then the category opens so sets can be added there).
 // kind="set": set title, time limit and description for a fixed category (then opens the question page).
-export default function ManualSetWizard({ kind = "set", category = "", categoryName = "", folder = "", label , open: openProp, setOpen: setOpenProp, hideTrigger }) {
+export default function ManualSetWizard({ kind = "set", category = "", categoryName = "", folder = "", folders = [], label , open: openProp, setOpen: setOpenProp, hideTrigger }) {
   const [openOwn, setOpenOwn] = useState(false);
   const open = openProp ?? openOwn;
   const setOpen = setOpenProp ?? setOpenOwn;
@@ -45,13 +45,22 @@ export default function ManualSetWizard({ kind = "set", category = "", categoryN
           ) : (
             <div className="stack">
               <input type="hidden" name="categories" value={category} />
-              <input type="hidden" name="folder" value={folder} />
               <label>Set title<input name="title" placeholder="e.g. Set 01" /></label>
               <div>
                 <button type="button" className={`pkg-badge link-badge${link ? " on" : ""}`} aria-pressed={link} onClick={() => setLink((v) => !v)}>Google link</button>
               </div>
               {link && (
                 <label>Google Form link<input name="form_url" type="url" required placeholder="https://docs.google.com/forms/..." /></label>
+              )}
+              {folder || !folders.length ? (
+                <input type="hidden" name="folder" value={folder} />
+              ) : (
+                <label>Folder <span style={{ fontWeight: 400 }}>(optional)</span>
+                  <select name="folder" defaultValue="">
+                    <option value="">Select folder</option>
+                    {folders.map((f) => <option key={f} value={f}>{f}</option>)}
+                  </select>
+                </label>
               )}
               <label>Description<textarea name="description" rows={2} placeholder="Short description (optional)" /></label>
             </div>

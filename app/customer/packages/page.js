@@ -1,3 +1,4 @@
+import { GATED_SQL } from "@/lib/access";
 import { Fragment } from "react";
 import { durationLabel, subNameMap } from "@/lib/linked";
 import VariantTabs from "@/components/VariantTabs";
@@ -24,7 +25,7 @@ export default async function BuyPackages() {
   ),
     query(
     `SELECT pc.package_id, t.id, t.title, t.category, t.category_id, t.folder, t.position
-     FROM package_categories pc JOIN tests t ON t.category_id = pc.category_id AND t.is_published = 1
+     FROM package_categories pc JOIN tests t ON t.category_id = pc.category_id AND t.is_published = 1 WHERE ${GATED_SQL}
      UNION
      SELECT pt.package_id, t.id, t.title, t.category, t.category_id, t.folder, t.position
      FROM package_tests pt JOIN tests t ON t.id = pt.test_id AND t.is_published = 1 ORDER BY id`
@@ -41,7 +42,7 @@ export default async function BuyPackages() {
   const order = await setOrder();
   titles.sort(order); // admin drag-and-drop set order
 
-  // Only packages with at least one published set are on sale.
+  // Only packages with at least one published paid set are on sale.
   const onSale = packages.filter((p) => titles.some((r) => r.package_id === p.id));
 
   const info = (p) => {

@@ -1,4 +1,5 @@
 import { query } from "@/lib/db";
+import { GATED_SQL } from "@/lib/access";
 import { subNameMap } from "@/lib/linked";
 import { route, json } from "@/lib/api";
 import { categoryRank, setOrder } from "@/lib/categories";
@@ -19,7 +20,7 @@ export const GET = route(async ({ user }) => {
     query("SELECT * FROM packages WHERE is_active = 1 ORDER BY price, id"),
     query(
       `SELECT pc.package_id, t.id, t.title, t.category, t.category_id, t.folder, t.position, t.form_url, t.duration_seconds, (SELECT COUNT(*) FROM questions q WHERE q.test_id = t.id) AS question_count
-       FROM package_categories pc JOIN tests t ON t.category_id = pc.category_id AND t.is_published = 1
+       FROM package_categories pc JOIN tests t ON t.category_id = pc.category_id AND t.is_published = 1 WHERE ${GATED_SQL}
        UNION
        SELECT pt.package_id, t.id, t.title, t.category, t.category_id, t.folder, t.position, t.form_url, t.duration_seconds, (SELECT COUNT(*) FROM questions q WHERE q.test_id = t.id) AS question_count
        FROM package_tests pt JOIN tests t ON t.id = pt.test_id AND t.is_published = 1 ORDER BY id`
@@ -40,7 +41,7 @@ export const GET = route(async ({ user }) => {
   ]);
   const order = await setOrder();
   titles.sort(order); // admin drag-and-drop set order
-  // Only packages with at least one published set are on sale.
+  // Only packages with at least one published paid set are on sale.
   const onSale = packages.filter((p) => titles.some((r) => r.package_id === p.id));
   const kind = (p) => {
     const cats = included.filter((r) => r.package_id === p.id);

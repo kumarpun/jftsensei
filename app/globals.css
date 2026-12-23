@@ -427,6 +427,7 @@ button.tab { background: none; border-top: 0; border-left: 0; border-right: 0; f
 .link-badge.on { background: var(--ok); border-color: var(--ok); color: #fff; }
 .pkg-badge.danger { background: var(--danger); border-color: var(--danger); color: #fff; }
 .pkg-badge.solid { background: var(--ok); border-color: var(--ok); color: #fff; }
+.pkg-badge.gold { background: #f5c542; border-color: #f5c542; color: #3a2a00; }
 .pkg-cat { grid-column: 1 / -1; margin: 0; font-size: 1.9rem; line-height: 1.15; overflow-wrap: anywhere; }
 .paid-control label { font-size: 12px; }
 .paid-control input { padding: 5px 8px; font-size: 14px; }

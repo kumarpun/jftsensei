@@ -99,6 +99,8 @@ export default async function AdminTests({ searchParams }) {
               <summary>
                 <div className="pkg-badges">
                   <span className="pkg-badge solid">{g.sets.length} {g.sets.length === 1 ? "set" : "sets"}</span>
+                  {/* At least one set is taken in the app (has its own questions), not only as a Google Form. */}
+                  {g.sets.some((t) => t.question_count > 0) && <span className="pkg-badge gold">Exam</span>}
                   {g.id && <span className={`pkg-badge cat-price-inline${g.cat?.price != null ? " priced" : ""}`}>{g.cat?.price != null ? `Price ${Number(g.cat.price)} · ${g.cat.days}d · ${g.sets.filter((t) => paidOf("test", t.id)).length}/${g.sets.length} paid` : "No price set"}</span>}
                 </div>
                 {grouped(g.cat) && <div className="cat-title cat-title-short">{durationLabel(g.cat.days) || g.cat.sub_name || g.name}</div>}

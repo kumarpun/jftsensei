@@ -3,15 +3,17 @@
 import { useActionState, useEffect, useState } from "react";
 import AddSetsToFolder from "@/components/AddSetsToFolder";
 import ManualSetWizard from "@/components/ManualSetWizard";
+import FolderQuestionForm from "@/components/FolderQuestionForm";
 import { deleteFolder, renameFolder, setFolderPublished } from "@/app/actions";
 
-// 3-dot menu for a folder: rename it, manage which sets are inside, create a new set in it,
+// 3-dot menu for a folder: rename it, manage which sets are inside, create a new set in it, type questions into it,
 // publish/unpublish all its sets at once, or delete it.
-export default function FolderMenu({ category, categoryName, folder, sets, count, published = 0 }) {
+export default function FolderMenu({ category, categoryName, folder, sets, sections, count, published = 0 }) {
   const allPublished = count > 0 && published === count;
   const [menu, setMenu] = useState(false);
   const [manage, setManage] = useState(false);
   const [adding, setAdding] = useState(false);
+  const [asking, setAsking] = useState(false);
   const [renaming, setRenaming] = useState(false);
   const [rState, rAction, rPending] = useActionState(renameFolder, null);
   const [seenAt, setSeenAt] = useState(0);
@@ -37,6 +39,7 @@ export default function FolderMenu({ category, categoryName, folder, sets, count
             <button type="button" role="menuitem" onClick={() => { setMenu(false); setRenaming(true); }}>Rename folder</button>
             <button type="button" role="menuitem" onClick={() => { setMenu(false); setManage(true); }}>Manage sets</button>
             <button type="button" role="menuitem" onClick={() => { setMenu(false); setAdding(true); }}>Add set</button>
+            <button type="button" role="menuitem" onClick={() => { setMenu(false); setAsking(true); }}>Add questions manually</button>
             {count > 0 && (
               <form
                 action={setFolderPublished}
@@ -89,6 +92,7 @@ export default function FolderMenu({ category, categoryName, folder, sets, count
       )}
       <AddSetsToFolder category={category} categoryName={categoryName} folder={folder} sets={sets} open={manage} setOpen={setManage} hideTrigger />
       <ManualSetWizard kind="set" category={category} categoryName={categoryName} folder={folder} open={adding} setOpen={setAdding} hideTrigger />
+      {asking && <FolderQuestionForm category={category} folder={folder} sets={sets.filter((t) => t.folder === folder)} sections={sections} onClose={() => setAsking(false)} />}
     </div>
   );
 }

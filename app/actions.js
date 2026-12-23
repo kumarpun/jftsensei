@@ -567,20 +567,75 @@ export async function deleteFolder(formData) {
 }
 
 // ---------- admin: questions ----------
-export async function addQuestion(formData) {
-  await requireRole("admin");
-  const testId = Number(formData.get("test_id"));
+// Validates the posted question fields; returns { error } or the cleaned values.
+function questionOf(formData) {
   const correct = String(formData.get("correct") || "");
   const text = String(formData.get("text") || "").trim();
   const opts = OPTS.map((o) => String(formData.get(`option_${o}`) || "").trim());
-  if (!text || !opts[0] || !opts[1] || !OPTS.includes(correct) || !opts[OPTS.indexOf(correct)]) return;
+  if (!text) return { error: "Enter the question." };
+  if (!opts[0] || !opts[1]) return { error: "Enter at least two options." };
+  if (!OPTS.includes(correct) || !opts[OPTS.indexOf(correct)]) return { error: "Select the correct answer." };
+  return { text, opts, correct };
+}
+
+async function insertQuestion(testId, { text, opts, correct }, formData) {
   const res = await query(
     `INSERT INTO questions (test_id, text, option_a, option_b, option_c, option_d, correct_option, marks, video_id, section, feedback, feedback_correct)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     [testId, text, ...opts, correct, Math.max(1, Number(formData.get("marks")) || 1), parseYouTubeId(formData.get("video")) || null, await sectionOf(formData), feedbackOf(formData), feedbackOf(formData, "feedback_correct")]
   );
-  await saveImage(res.insertId, formData);
+  return res.insertId;
+}
+
+export async function addQuestion(formData) {
+  await requireRole("admin");
+  const testId = Number(formData.get("test_id"));
+  const q = questionOf(formData);
+  if (q.error) return;
+  await saveImage(await insertQuestion(testId, q, formData), formData);
   revalidatePath(`/admin/tests/${testId}`);
+}
+
+// Adds one typed question from the folder menu, to the given set (test_id). An empty folder
+// has no set yet, so without test_id the question goes to a draft set named after the folder, created on first use.
+// Does not revalidate: a re-render would remount the folder menu and close the pop-up between questions. The caller refreshes when it closes.
+export async function addFolderQuestion(formData) {
+  await requireRole("admin");
+  const q = questionOf(formData);
+  if (q.error) return q;
+  if (q.opts.some((o) => o.length > 500)) return { error: "An option can have at most 500 characters." };
+  const file = formData.get("image");
+  if (file?.size > 0 && (!IMG_TYPES.includes(file.type) || file.size > IMG_MAX)) return { error: "The image must be PNG, JPG, WebP or GIF, max 4 MB." };
+
+  let set;
+  if (formData.get("test_id")) {
+    set = await queryOne("SELECT id, title FROM tests WHERE id = ?", [Number(formData.get("test_id"))]);
+    if (!set) return { error: "Set not found." };
+  } else {
+    const cat = await queryOne("SELECT id, name, duration_seconds FROM categories WHERE id = ?", [Number(formData.get("category"))]);
+    if (!cat) return { error: "Category not found." };
+    const folder = String(formData.get("folder") || "").trim().slice(0, 100);
+    if (!folder) return { error: "Folder not found." };
+    set = await queryOne("SELECT id, title FROM tests WHERE category_id = ? AND folder = ? AND title = ?", [cat.id, folder, folder]);
+    if (!set) {
+      const seconds = Number(cat.duration_seconds) || 0;
+      const res = await query(
+        "INSERT INTO tests (title, description, duration_seconds, duration_minutes, category, category_id, folder, is_published) VALUES (?, '', ?, ?, ?, ?, ?, 0)",
+        [folder, seconds, Math.ceil(seconds / 60), cat.name, cat.id, folder]
+      );
+      set = { id: res.insertId, title: folder };
+    }
+  }
+  const id = await insertQuestion(set.id, q, formData);
+  // The question is already saved here, so report an image failure instead of failing (a retry would add it twice).
+  let imageFailed = false;
+  try {
+    await saveImage(id, formData);
+  } catch (e) {
+    console.error("[addFolderQuestion] image not saved:", e);
+    imageFailed = true;
+  }
+  return { ok: true, set: { id: set.id, title: set.title }, imageFailed };
 }
 
 export async function updateQuestion(formData) {

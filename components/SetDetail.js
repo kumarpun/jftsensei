@@ -19,44 +19,48 @@ export default async function SetDetail({ id, popup = false }) {
   const sections = await getSections();
   if (!test) notFound();
   const questions = await query("SELECT * FROM questions WHERE test_id = ? ORDER BY id", [test.id]);
-  const totalPoints = questions.reduce((n, q) => n + q.marks, 0);
 
   return (
     <>
       {!popup && <Link href="/admin" className="back">← All tests</Link>}
-      <div className="page-head">
-        <div>
-          <h1>{test.title}</h1>
-          <p className="muted">{test.duration_seconds > 0 ? `${formatDuration(test.duration_seconds)} · ` : ""}{questions.length} question{questions.length === 1 ? "" : "s"} · Total points: {totalPoints}</p>
-        </div>
-        <span className={`badge ${test.is_published ? "ok" : ""}`}>{test.is_published ? "Published" : "Draft"}</span>
-      </div>
+      {/* A set with questions shows only its questions; the ways to add content are for an empty set. */}
+      {questions.length === 0 && (
+        <>
+          <div className="page-head">
+            <div>
+              <h1>{test.title}</h1>
+              <p className="muted">{test.duration_seconds > 0 ? `${formatDuration(test.duration_seconds)} · ` : ""}0 questions · Total points: 0</p>
+            </div>
+            <span className={`badge ${test.is_published ? "ok" : ""}`}>{test.is_published ? "Published" : "Draft"}</span>
+          </div>
 
-      <div className="card">
-        <SetTabs
-          ariaLabel="Add questions another way"
-          panels={[
-            {
-              id: "link",
-              label: "Add Google Form link",
-              node: <SetFormLink testId={test.id} url={test.form_url} />,
-            },
-            {
-              id: "manual",
-              label: "Add question manually",
-              node: (
-                <form action={addQuestion} className="stack">
-                  <input type="hidden" name="test_id" value={test.id} />
-                  <QuestionFields sections={sections} />
-                  <div><SubmitButton className="primary" pendingText="Adding…">Add question</SubmitButton></div>
-                </form>
-              ),
-            },
-            { id: "script", label: "Generate from script", node: <AddQuestionsImport testId={test.id} kind="script" /> },
-            { id: "import", label: "Import from Google Form", node: <AddQuestionsImport testId={test.id} kind="form" /> },
-          ]}
-        />
-      </div>
+          <div className="card">
+            <SetTabs
+              ariaLabel="Add questions another way"
+              panels={[
+                {
+                  id: "link",
+                  label: "Add Google Form link",
+                  node: <SetFormLink testId={test.id} url={test.form_url} />,
+                },
+                {
+                  id: "manual",
+                  label: "Add question manually",
+                  node: (
+                    <form action={addQuestion} className="stack">
+                      <input type="hidden" name="test_id" value={test.id} />
+                      <QuestionFields sections={sections} />
+                      <div><SubmitButton className="primary" pendingText="Adding…">Add question</SubmitButton></div>
+                    </form>
+                  ),
+                },
+                { id: "script", label: "Generate from script", node: <AddQuestionsImport testId={test.id} kind="script" /> },
+                { id: "import", label: "Import from Google Form", node: <AddQuestionsImport testId={test.id} kind="form" /> },
+              ]}
+            />
+          </div>
+        </>
+      )}
 
       {questions.length > 0 && <h2 style={{ margin: "24px 0 12px" }}>Questions</h2>}
       {questions.map((q, i) => (

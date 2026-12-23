@@ -2,6 +2,7 @@ import PagedList from "@/components/PagedList";
 import CatPopup from "@/components/CatPopup";
 import Link from "next/link";
 import { query } from "@/lib/db";
+import { getSections } from "@/lib/sectionList";
 import CategoryChecks from "@/components/CategoryChecks";
 import CategoryField from "@/components/CategoryField";
 import CategoryPrice from "@/components/CategoryPrice";
@@ -23,6 +24,7 @@ export default async function AdminTests({ searchParams }) {
     SELECT t.*, (SELECT COUNT(*) FROM questions q WHERE q.test_id = t.id) AS question_count,
            (SELECT COUNT(*) FROM attempts a WHERE a.test_id = t.id) AS attempt_count
     FROM tests t ORDER BY t.position = 0, t.position, t.id ASC`);
+  const sections = await getSections();
   const folderRows = await query("SELECT category_id, name, position FROM folders");
   const catRows = await query("SELECT id, name, price, original_price, days, duration_seconds, position, sub_name, link_id, link_rank FROM categories");
   // Categories are identified by id (names may repeat). Sets without a category go in a trailing group with id null.
@@ -133,7 +135,7 @@ export default async function AdminTests({ searchParams }) {
                               <PagedList className="cat-sets set-scroll" search={fsets.map((t, i) => `${i + 1} ${t.title}`)}>{fsets.map(setRow)}</PagedList>
                             </details>
                             <div className="folder-menu">
-                              <FolderMenu key={fsets.map((t) => t.id).join(",")} category={g.id} categoryName={g.name} folder={fname} count={fsets.length} published={fpub} sets={g.sets.map((t) => ({ id: t.id, title: t.title, folder: t.folder || "" }))} />
+                              <FolderMenu key={fsets.map((t) => t.id).join(",")} category={g.id} categoryName={g.name} folder={fname} count={fsets.length} published={fpub} sets={g.sets.map((t) => ({ id: t.id, title: t.title, folder: t.folder || "", form: !!t.form_url && t.question_count === 0 }))} sections={sections} />
                             </div>
                           </div>
                         );

@@ -47,7 +47,9 @@ export default async function AdminTests({ searchParams }) {
       <div className="grow">
         <span className="set-grip" aria-hidden="true" title="Drag to reorder or move to a folder">⠿</span>{" "}
         <span className="muted">{String(i + 1).padStart(2, "0")}</span>{" "}
-        <Link href={`/admin/tests/${t.id}`}><strong>{t.title}</strong></Link>
+        {t.form_url && t.question_count === 0
+          ? <a href={t.form_url} target="_blank" rel="noopener noreferrer"><strong>{t.title}</strong></a>
+          : <Link href={`/admin/tests/${t.id}`} scroll={false}><strong>{t.title}</strong></Link>}
         <div className="muted">{t.form_url && t.question_count === 0 ? `Google Form${t.duration_seconds > 0 ? ` · ${formatDuration(t.duration_seconds)}` : ""}` : `${t.duration_seconds > 0 ? `${formatDuration(t.duration_seconds)} · ` : ""}${t.question_count} questions · ${t.attempt_count} attempts`}</div>
       </div>
       {paidOf("test", t.id) ? (

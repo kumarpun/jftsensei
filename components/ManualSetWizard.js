@@ -1,5 +1,6 @@
 "use client";
 
+import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import SubmitButton from "@/components/SubmitButton";
 import { createTest } from "@/app/actions";
@@ -15,6 +16,11 @@ export default function ManualSetWizard({ kind = "set", category = "", categoryN
   const isFolder = kind === "folder";
   const title = isCat ? "Add category" : isFolder ? `Add folder to ${categoryName}` : `Add set to ${folder || categoryName}`;
 
+  // A new set opens in a pop-up over this page, which stays mounted, so close the form here.
+  const router = useRouter();
+  const pathname = usePathname();
+  useEffect(() => setOpen(false), [pathname, setOpen]);
+
   useEffect(() => {
     if (!open) return;
     const onKey = (e) => e.key === "Escape" && setOpen(false);
@@ -22,11 +28,16 @@ export default function ManualSetWizard({ kind = "set", category = "", categoryN
     return () => window.removeEventListener("keydown", onKey);
   }, [open, setOpen]);
 
+  const create = async (formData) => {
+    const res = await createTest(formData);
+    if (res?.id) router.push(`/admin/tests/${res.id}`, { scroll: false });
+  };
+
   return (
     <>
       {!hideTrigger && <button type="button" className={isCat ? "primary" : "btn sm"} onClick={() => setOpen(true)}>{label || (isCat ? "+ Add category" : isFolder ? "+ Add folder" : "+ Add set")}</button>}
       <div className="modal-backdrop edit-backdrop" hidden={!open} onMouseDown={(e) => e.target === e.currentTarget && setOpen(false)}>
-        <form action={createTest} className="wizard" role="dialog" aria-modal="true" aria-label={title}>
+        <form action={create} className="wizard" role="dialog" aria-modal="true" aria-label={title}>
           <div className="wizard-head">
             <h2>{title}</h2>
             <button type="button" className="sm" onClick={() => setOpen(false)} aria-label="Close">✕</button>

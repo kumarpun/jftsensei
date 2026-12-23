@@ -199,8 +199,9 @@ export async function createTest(formData) {
   revalidatePath("/admin", "layout");
   revalidatePath("/customer", "layout");
   if (link) redirect(`/admin?cat=${cats[0]?.id ?? ""}`);
-  // One set: open it. Several: back to the dashboard on the first category.
-  redirect(ids.length === 1 ? `/admin/tests/${ids[0]}` : `/admin?cat=${cats[0]?.id ?? ""}`);
+  // One set: the caller opens it (a redirect from here would skip the set pop-up). Several: back to the dashboard on the first category.
+  if (ids.length === 1) return { id: ids[0] };
+  redirect(`/admin?cat=${cats[0]?.id ?? ""}`);
 }
 
 // Imports every multiple-choice question of a public Google Form into a new set.
@@ -373,7 +374,7 @@ export async function copyTest(formData) {
   if (!src) return;
   const id = await cloneSet(src, { title: `${src.title} (copy)`, category: src.category_id ? { id: src.category_id, name: src.category } : null, folder: src.folder });
   revalidatePath("/admin", "layout");
-  redirect(`/admin/tests/${id}`);
+  return { id }; // the caller opens the copy; a redirect from here would skip the set pop-up
 }
 
 // Copies a category: its price/days/time settings, folders, every set (with questions), each set's published state, and the paid packages (set-level and category-level).

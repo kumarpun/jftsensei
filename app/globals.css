@@ -528,11 +528,6 @@ button.tab { background: none; border-top: 0; border-left: 0; border-right: 0; f
 .fb-tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--border); }
 .fb-tabs button { background: none; border: 0; border-bottom: 2px solid transparent; border-radius: 0; min-height: 0; padding: 8px 12px; color: var(--muted); }
 .fb-tabs button.active { color: var(--primary); border-bottom-color: var(--primary); }
-.set-tabs { align-items: center; margin-top: 8px; }
-.set-tabs .tab { flex: 0 0 auto; padding: 12px 20px; }
-.count-pill { display: inline-block; margin-left: 6px; padding: 1px 8px; border-radius: 999px; background: var(--primary); color: #fff; font-size: 12px; }
-.set-total { margin-left: auto; font-size: 14px; color: var(--muted); white-space: nowrap; }
-.set-tabs { position: sticky; top: 61px; z-index: 15; background: var(--bg); margin-bottom: 16px; }
 .undo-redo { display: inline-flex; gap: 2px; }
 .icon-btn { min-height: 0; padding: 2px 8px; font-size: 18px; line-height: 1; background: none; border: 0; color: var(--muted); }
 .icon-btn:hover:not(:disabled) { background: var(--surface-2); color: var(--text); }
@@ -860,3 +855,11 @@ tbody.pdf-saving { opacity: .7; pointer-events: none; }
 .folder-back { display: none; padding: 4px 12px; border: 1px solid var(--ok); border-radius: 999px; background: var(--ok-soft); font-size: 12.5px; font-weight: 700; color: var(--ok); white-space: nowrap; }
 .folder-back:hover { background: var(--ok); color: #fff; }
 .folder-card[open] > summary .folder-back { display: inline-block; }
+
+/* A set opened over the admin list (components/SetPopup.js). Above .cat-wrap, which rises to 200 while it holds a dialog. */
+.set-popup { z-index: 210; padding: 3vh max(3vw, 16px); place-items: stretch; grid-template: minmax(0, 1fr) / minmax(0, 1fr); }
+.set-popup-panel { position: relative; overflow: hidden; background: var(--bg); border: 1px solid var(--border); border-radius: 16px; box-shadow: 0 20px 60px rgba(0, 0, 0, .35); }
+.set-popup-body { height: 100%; overflow-y: auto; overscroll-behavior: contain; padding: 20px; outline: none; }
+.set-popup-close { position: absolute; top: 14px; right: 16px; z-index: 16; display: inline-grid; place-items: center; width: 38px; height: 38px; min-height: 0; padding: 0; border-radius: 50%; font-size: 16px; line-height: 1; }
+.set-popup .page-head { padding-right: 52px; }
+html:has(.set-popup) { overflow: hidden; }

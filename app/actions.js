@@ -377,7 +377,7 @@ export async function copyTest(formData) {
   return { id }; // the caller opens the copy; a redirect from here would skip the set pop-up
 }
 
-// Copies a category: its price/days/time settings, folders, every set (with questions), each set's published state, and the paid packages (set-level and category-level).
+// Copies a category: its price/days/time settings, folders, PDFs, every set (with questions), each set's published state, and the paid packages (set-level and category-level).
 export async function copyCategory(formData) {
   await requireRole("admin");
   const srcId = Number(formData.get("category"));
@@ -398,6 +398,14 @@ export async function copyCategory(formData) {
   await query("INSERT IGNORE INTO folders (category_id, name, position) SELECT ?, name, position FROM folders WHERE category_id = ?", [newCatId, srcId]);
   const newIds = new Map();
   for (const t of sets) newIds.set(t.id, await cloneSet(t, { title: t.title, category: { id: newCatId, name }, folder: t.folder, published: !!t.is_published, linked: true }));
+  await ensurePdfs();
+  for (const p of await query("SELECT id FROM pdfs WHERE category_id = ? ORDER BY id", [srcId])) {
+    const { insertId } = await query(
+      "INSERT INTO pdfs (title, kind, size, visible, blob_url, position, category_id, origin_id) SELECT title, kind, size, visible, blob_url, position, ?, COALESCE(origin_id, id) FROM pdfs WHERE id = ?",
+      [newCatId, p.id]
+    );
+    await query("INSERT INTO pdf_files (pdf_id, data) SELECT ?, data FROM pdf_files WHERE pdf_id = ?", [insertId, p.id]);
+  }
   const oldIds = [...newIds.keys()];
   const pkgs = await query(
     `SELECT * FROM packages WHERE id IN (SELECT package_id FROM package_categories WHERE category_id = ?)
@@ -418,11 +426,13 @@ export async function copyCategory(formData) {
   redirect(`/admin?cat=${newCatId}`);
 }
 
-// Deletes a category: every set in it (questions/attempts cascade) plus its package links.
+// Deletes a category: every set in it (questions/attempts cascade), its PDFs, plus its package links.
 export async function deleteCategory(formData) {
   await requireRole("admin");
   const category = Number(formData.get("category"));
   if (!Number.isInteger(category) || category <= 0) return;
+  await ensurePdfs();
+  await removePdfs(await query("SELECT id, blob_url FROM pdfs WHERE category_id = ?", [category]));
   await query("DELETE FROM tests WHERE category_id = ?", [category]);
   await query("DELETE FROM categories WHERE id = ?", [category]);
   await query("DELETE FROM folders WHERE category_id = ?", [category]);
@@ -918,37 +928,59 @@ export async function deleteAnnouncement(formData) {
   revalidatePath("/customer");
 }
 
+// PDFs show on /admin/pdfs, in the category pop-ups, on the Free Sets tab and in My Packages.
+function revalidatePdfs() {
+  revalidatePath("/admin", "layout");
+  revalidatePath("/customer", "layout");
+}
+
+// Deletes PDFs and their Blob files. Copies made by "Copy category" share one file, so it goes with the last PDF using it.
+async function removePdfs(rows) {
+  for (const { id, blob_url } of rows) {
+    await query("DELETE FROM pdfs WHERE id = ?", [id]);
+    if (!blob_url || (await queryOne("SELECT id FROM pdfs WHERE blob_url = ? LIMIT 1", [blob_url]))) continue;
+    await delBlob(blob_url).catch((e) => console.warn(`[pdfs] blob delete failed: ${e.message}`));
+  }
+}
+
+// The category a PDF is added to: null when none was sent, { error } when it no longer exists.
+async function pdfCategoryOf(value) {
+  if (!value) return null;
+  return (await queryOne("SELECT id FROM categories WHERE id = ?", [Number(value)])) || { error: "This category no longer exists." };
+}
+
 export async function createPdf(formData) {
   await requireRole("admin");
   const title = String(formData.get("title") || "").trim().slice(0, 200);
   const file = formData.get("file");
   const ok = file && typeof file === "object" && file.size > 0 && file.size <= PDF_MAX && (file.type === "application/pdf" || /\.pdf$/i.test(file.name || ""));
   if (!ok) return;
+  const category = await pdfCategoryOf(formData.get("category"));
+  if (category?.error) return category;
   await ensurePdfs();
   const kind = pdfKinds(formData.getAll("kind")).join(",");
-  const res = await query("INSERT INTO pdfs (title, kind, size) VALUES (?, ?, ?)", [title || String(file.name).replace(/\.pdf$/i, "").slice(0, 200), kind, file.size]);
+  const res = await query("INSERT INTO pdfs (title, kind, size, category_id) VALUES (?, ?, ?, ?)", [title || String(file.name).replace(/\.pdf$/i, "").slice(0, 200), kind, file.size, category?.id ?? null]);
   await query("INSERT INTO pdf_files (pdf_id, data) VALUES (?, ?)", [res.insertId, Buffer.from(await file.arrayBuffer())]);
-  revalidatePath("/admin/pdfs");
-  revalidatePath("/customer");
+  revalidatePdfs();
 }
 
 // Records a PDF the admin's browser already uploaded to Vercel Blob (see app/api/pdf-upload).
-export async function createBlobPdf({ title, kinds, url, size, name }) {
+export async function createBlobPdf({ title, kinds, url, size, name, category: categoryId }) {
   await requireRole("admin");
   const bytes = Number(size);
   if (!isBlobUrl(url) || !(bytes > 0 && bytes <= PDF_MAX)) return;
+  const category = await pdfCategoryOf(categoryId);
+  if (category?.error) return category;
   await ensurePdfs();
   const t = String(title || "").trim().slice(0, 200) || String(name || "document").replace(/\.pdf$/i, "").slice(0, 200);
-  await query("INSERT INTO pdfs (title, kind, size, blob_url) VALUES (?, ?, ?, ?)", [t, pdfKinds(kinds).join(","), bytes, url]);
-  revalidatePath("/admin/pdfs");
-  revalidatePath("/customer");
+  await query("INSERT INTO pdfs (title, kind, size, blob_url, category_id) VALUES (?, ?, ?, ?, ?)", [t, pdfKinds(kinds).join(","), bytes, url, category?.id ?? null]);
+  revalidatePdfs();
 }
 
 export async function togglePdfVisible(formData) {
   await requireRole("admin");
   await query("UPDATE pdfs SET visible = 1 - visible WHERE id = ?", [Number(formData.get("id"))]);
-  revalidatePath("/admin/pdfs");
-  revalidatePath("/customer");
+  revalidatePdfs();
 }
 
 export async function updatePdf(formData) {
@@ -958,8 +990,7 @@ export async function updatePdf(formData) {
   if (!(id > 0) || !title) return { error: "Title is required." };
   await ensurePdfs();
   await query("UPDATE pdfs SET title = ?, kind = ? WHERE id = ?", [title, pdfKinds(formData.getAll("kind")).join(","), id]);
-  revalidatePath("/admin/pdfs");
-  revalidatePath("/customer");
+  revalidatePdfs();
   return { ok: true };
 }
 
@@ -973,19 +1004,15 @@ export async function reorderPdfs(ids) {
     `UPDATE pdfs SET position = CASE id ${list.map(() => "WHEN ? THEN ?").join(" ")} END WHERE id IN (${list.map(() => "?").join(",")})`,
     [...list.flatMap((id, i) => [id, i + 1]), ...list]
   );
-  revalidatePath("/admin/pdfs");
-  revalidatePath("/customer");
+  revalidatePdfs();
 }
 
 export async function deletePdf(formData) {
   await requireRole("admin");
   const id = Number(formData.get("id"));
   await ensurePdfs();
-  const row = await queryOne("SELECT blob_url FROM pdfs WHERE id = ?", [id]);
-  if (row?.blob_url) await delBlob(row.blob_url).catch((e) => console.warn(`[pdfs] blob delete failed: ${e.message}`));
-  await query("DELETE FROM pdfs WHERE id = ?", [id]);
-  revalidatePath("/admin/pdfs");
-  revalidatePath("/customer");
+  await removePdfs(await query("SELECT id, blob_url FROM pdfs WHERE id = ?", [id]));
+  revalidatePdfs();
 }
 
 function cleanFormUrl(raw) {

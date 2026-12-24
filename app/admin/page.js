@@ -6,7 +6,11 @@ import { getSections } from "@/lib/sectionList";
 import CategoryChecks from "@/components/CategoryChecks";
 import CategoryField from "@/components/CategoryField";
 import CategoryPrice from "@/components/CategoryPrice";
-import { toggleSetPaid } from "@/app/actions";
+import { toggleSetPaid, togglePdfVisible, deletePdf } from "@/app/actions";
+import { allCategoryPdfs, blobEnabled, fmtSize } from "@/lib/pdfs";
+import PdfUploadModal from "@/components/PdfUploadModal";
+import PdfEditModal from "@/components/PdfEditModal";
+import ConfirmButton from "@/components/ConfirmButton";
 import SetRowMenu from "@/components/SetRowMenu";
 import NoPriceHint from "@/components/NoPriceHint";
 import FolderMenu from "@/components/FolderMenu";
@@ -25,6 +29,7 @@ export default async function AdminTests({ searchParams }) {
            (SELECT COUNT(*) FROM attempts a WHERE a.test_id = t.id) AS attempt_count
     FROM tests t ORDER BY t.position = 0, t.position, t.id ASC`);
   const sections = await getSections();
+  const pdfs = await allCategoryPdfs();
   const folderRows = await query("SELECT category_id, name, position FROM folders");
   const catRows = await query("SELECT id, name, price, original_price, days, duration_seconds, position, sub_name, link_id, link_rank FROM categories");
   // Categories are identified by id (names may repeat). Sets without a category go in a trailing group with id null.
@@ -62,6 +67,37 @@ export default async function AdminTests({ searchParams }) {
       <span className={`badge ${t.is_published ? "ok" : ""}`}>{t.is_published ? "Published" : "Draft"}</span>
       <SetRowMenu id={t.id} published={!!t.is_published} title={t.title} categories={catRows.map((c) => ({ id: c.id, name: c.name }))} test={{ id: t.id, title: t.title, description: t.description, form_url: t.form_url, duration_seconds: t.duration_seconds, category_id: t.category_id }} />
     </div>
+  );
+
+  // A category's PDFs, collapsed like a folder. Rows have no data-set-id, so they stay out of the set drag-and-drop.
+  const pdfList = (list) => list.length > 0 && (
+    <details className="folder-card">
+      <summary>
+        <span className="folder-ico" aria-hidden="true">📄</span>
+        <strong className="grow">PDFs</strong>
+        <span className="muted">{list.length} {list.length === 1 ? "PDF" : "PDFs"}</span>
+        <span className="cat-chev" aria-hidden="true">⌄</span>
+      </summary>
+      <div className="cat-sets">
+        {list.map((p) => (
+          <div className="cat-set" key={p.id}>
+            <div className="grow">
+              <a href={`/pdf/${p.id}`} target="_blank" rel="noopener noreferrer"><strong>{p.title}</strong></a>
+              <span className="muted">{fmtSize(p.size)}</span>
+            </div>
+            <form action={togglePdfVisible}>
+              <input type="hidden" name="id" value={p.id} />
+              <button className="sm" title={p.visible ? "Click to hide from customers" : "Click to show to customers"}><span className={`badge${p.visible ? " ok" : ""}`}>{p.visible ? "Shown" : "Hidden"}</span></button>
+            </form>
+            <PdfEditModal pdf={{ id: p.id, title: p.title }} />
+            <form action={deletePdf}>
+              <input type="hidden" name="id" value={p.id} />
+              <ConfirmButton className="sm danger" message={`Delete "${p.title}"?`}>Delete</ConfirmButton>
+            </form>
+          </div>
+        ))}
+      </div>
+    </details>
   );
 
   // A category's folders in their saved order (folders with no saved position last, by name).
@@ -112,8 +148,10 @@ export default async function AdminTests({ searchParams }) {
                   <div className="row" style={{ gap: 8 }}>
                     <ManualSetWizard kind="folder" category={g.id} categoryName={g.name} />
                     <ManualSetWizard kind="set" category={g.id} categoryName={g.name} folders={folderNames(g)} />
+                    <PdfUploadModal className="btn sm" category={{ id: g.id, name: g.name }} useBlob={blobEnabled()}>+ Add PDF</PdfUploadModal>
                   </div>
                 )}
+                {g.id && pdfList(pdfs.filter((p) => p.category_id === g.id))}
                 {g.id && (() => {
                   const names = folderNames(g);
                   return (

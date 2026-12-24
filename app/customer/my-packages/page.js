@@ -6,12 +6,13 @@ import { formatDuration } from "@/lib/duration";
 import Countdown from "@/components/Countdown";
 import { categoryRank, setOrder } from "@/lib/categories";
 import { subNameMap } from "@/lib/linked";
+import { packagePdfs } from "@/lib/pdfs";
 
 export default async function MyPackages() {
   const user = await requireRole("customer");
   const rank = await categoryRank();
   const label = await subNameMap();
-  const [purchases, tests] = await Promise.all([
+  const [purchases, tests, pdfs] = await Promise.all([
     query(
     `SELECT pu.*, p.name, p.days, (pu.status = 'active' AND pu.expires_at > NOW()) AS live,
             DATEDIFF(pu.expires_at, NOW()) AS days_left, TIMESTAMPDIFF(SECOND, NOW(), pu.expires_at) AS secs_left
@@ -25,6 +26,7 @@ export default async function MyPackages() {
      SELECT pt.package_id, t.id, t.title, t.category, t.category_id, t.folder, t.position, t.form_url, t.duration_seconds, (SELECT COUNT(*) FROM questions q WHERE q.test_id = t.id) AS qc FROM package_tests pt
      JOIN tests t ON t.id = pt.test_id AND t.is_published = 1 ORDER BY id`
   ),
+    packagePdfs(),
   ]);
 
   // Follow the admin's category order: sets by their category, purchases by their earliest category (newest first within a tie).
@@ -71,6 +73,21 @@ export default async function MyPackages() {
       : groups.get(k).map(row));
   };
 
+  // The PDFs of the package's categories, collapsed like a folder after the sets.
+  const pdfGroup = (docs) => (
+    <details className="cx-folder" key="pdfs">
+      <summary><Icon name="doc" /><b>PDFs</b><small>({docs.length})</small><span className="cx-folder-chev">⌄</span></summary>
+      <div className="cx-rows">
+        {docs.map((d, i) => (
+          <a className="cx-row" key={d.id} href={`/pdf/${d.id}`} target="_blank" rel="noopener noreferrer">
+            <span className="cx-row-main"><span className="cx-row-title"><span className="cx-row-num">{String(i + 1).padStart(2, "0")}</span>{d.title}</span></span>
+            <Icon name="open" className="cx-row-ico" />
+          </a>
+        ))}
+      </div>
+    </details>
+  );
+
   return (
     <>
       <div className="page-head">
@@ -85,6 +102,7 @@ export default async function MyPackages() {
           const cats = [...new Set(list.map((t) => label(t.category_id, t.category)).filter(Boolean))];
           const heading = cats.length ? cats.join(" · ") : p.name;
           const n = list.length;
+          const docs = pdfs.filter((d) => d.package_id === p.package_id);
           return (
             <details className="cx-set" key={p.id}>
               <summary>
@@ -101,9 +119,9 @@ export default async function MyPackages() {
                 <h3 className="cx-set-title">{heading}</h3>
                 {cats.length > 0 && <span className="cx-set-sub">{p.name}</span>}
                 {p.live && <span className="cx-set-sub">Until {fmtDate(p.expires_at)}</span>}
-                {p.live && n > 0 && <span className="cx-more">View sets <span className="cx-chev">⌄</span></span>}
+                {p.live && n + docs.length > 0 && <span className="cx-more">{n > 0 ? "View sets" : "View PDFs"} <span className="cx-chev">⌄</span></span>}
               </summary>
-              {p.live && n > 0 && <div className="cx-rows">{grouped(list)}</div>}
+              {p.live && n + docs.length > 0 && <div className="cx-rows">{grouped(list)}{docs.length > 0 && pdfGroup(docs)}</div>}
               {p.status === "pending" && <p className="cx-set-note">The admin will activate it once payment is confirmed.</p>}
             </details>
           );
@@ -127,6 +145,7 @@ const ICONS = {
   open: <><path d="M14 4h6v6M20 4l-9 9" /><path d="M18 14v5a1 1 0 01-1 1H5a1 1 0 01-1-1V7a1 1 0 011-1h5" /></>,
   timer: <><circle cx="12" cy="13" r="8" /><path d="M12 9v4l2.5 2.5M9 2h6" /></>,
   folder: <path d="M3 6.5A1.5 1.5 0 014.5 5H9l2 2h8.5A1.5 1.5 0 0121 8.5v9a1.5 1.5 0 01-1.5 1.5h-15A1.5 1.5 0 013 17.5z" />,
+  doc: <><path d="M14 3H7a1.5 1.5 0 00-1.5 1.5v15A1.5 1.5 0 007 21h10a1.5 1.5 0 001.5-1.5V7.5z" /><path d="M14 3v4.5h4.5M9 13h6M9 16.5h6" /></>,
   library: <><path d="M12 21c-2.5-2-5.5-3-9-3V8c3.5 0 6.5 1 9 3 2.5-2 5.5-3 9-3v10c-3.5 0-6.5 1-9 3z" /><circle cx="12" cy="5" r="2.5" /></>,
 };
 function Icon({ name, className = "" }) {

@@ -13,7 +13,7 @@ export default async function AdminPdfs() {
       <div className="page-head">
         <div>
           <h1>PDFs</h1>
-          <p className="muted">Upload learning material or interview questions. Shown ones appear on the Free Sets tab.</p>
+          <p className="muted">Upload learning material or interview questions. Shown ones appear on the Free Sets tab. To add a PDF to one category, open it under Sets.</p>
         </div>
         <PdfUploadModal kinds={PDF_KINDS} useBlob={blobEnabled()}>+ Upload PDF</PdfUploadModal>
       </div>

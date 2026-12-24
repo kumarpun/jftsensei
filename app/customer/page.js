@@ -9,7 +9,7 @@ import CxSearch from "@/components/CxSearch";
 import OpeningCard from "@/components/OpeningCard";
 import { upcomingOpenings } from "@/lib/openings";
 import { categoryRank, setOrder } from "@/lib/categories";
-import { visiblePdfs, PDF_KINDS, pdfKinds } from "@/lib/pdfs";
+import { visiblePdfs, freeCategoryPdfs, PDF_KINDS, pdfKinds } from "@/lib/pdfs";
 
 export default async function CustomerTests({ searchParams }) {
   const user = await requireRole("customer");
@@ -27,9 +27,10 @@ export default async function CustomerTests({ searchParams }) {
   )).sort(order));
   const openings = await upcomingOpenings();
   const pdfs = await visiblePdfs();
+  const catPdfs = await mergeLinkedFree(await freeCategoryPdfs());
   const featured = await query("SELECT id, title, body, has_image, image_url, featured, created_at, 1 AS secs_left FROM announcements WHERE featured = 1 AND visible = 1 ORDER BY id DESC");
   const rank = await categoryRank();
-  const categories = [...new Map(allTests.filter((t) => t.category_id).map((t) => [t.category_id, { id: t.category_id, name: t.category }])).values()].sort((a, b) => rank(a.id) - rank(b.id) || a.name.localeCompare(b.name) || a.id - b.id);
+  const categories = [...new Map([...allTests, ...catPdfs].filter((t) => t.category_id).map((t) => [t.category_id, { id: t.category_id, name: t.category }])).values()].sort((a, b) => rank(a.id) - rank(b.id) || a.name.localeCompare(b.name) || a.id - b.id);
   const pct = (b) => Math.round(b * 100);
   const meta = (t) => {
     const dur = t.duration_seconds > 0 ? ` · ${formatDuration(t.duration_seconds)}` : "";
@@ -54,6 +55,14 @@ export default async function CustomerTests({ searchParams }) {
           : !t.form_url && <span className="cx-pill">Coming soon</span>}
       </div>
     </div>
+  );
+  const pdfRow = (p, i) => (
+    <a className="cx-row" key={`pdf-${p.id}`} href={`/pdf/${p.id}`} target="_blank" rel="noopener noreferrer">
+      <div className="cx-row-main">
+        <div className="cx-row-title"><span className="cx-row-num">{String(i + 1).padStart(2, "0")}</span>{p.title}</div>
+      </div>
+      <div className="cx-row-end"><span className="cx-pill primary">Open ↗</span></div>
+    </a>
   );
   const none = allTests.filter((t) => !t.category);
   return (
@@ -82,32 +91,27 @@ export default async function CustomerTests({ searchParams }) {
                 <span className="cx-chev" aria-hidden="true">⌄</span>
               </summary>
               <div className="cx-rows">
-                {list.map((p, i) => (
-                  <a className="cx-row" key={p.id} href={`/pdf/${p.id}`} target="_blank" rel="noopener noreferrer">
-                    <div className="cx-row-main">
-                      <div className="cx-row-title"><span className="cx-row-num">{String(i + 1).padStart(2, "0")}</span>{p.title}</div>
-                    </div>
-                    <div className="cx-row-end"><span className="cx-pill primary">Open ↗</span></div>
-                  </a>
-                ))}
+                {list.map(pdfRow)}
               </div>
             </details>
           );
         })}
         {categories.map((c) => {
           const list = allTests.filter((t) => t.category_id === c.id);
+          const docs = catPdfs.filter((p) => p.category_id === c.id);
           return (
             <details className="cx-set" key={c.id} data-cat={c.name} open={String(cat) === String(c.id) || categories.length === 1}>
               <summary>
                 <div className="cx-set-top">
-                  <span className="cx-pill grad">{list.length} {list.length === 1 ? "set" : "sets"}</span>
+                  {list.length > 0 && <span className="cx-pill grad">{list.length} {list.length === 1 ? "set" : "sets"}</span>}
+                  {docs.length > 0 && <span className="cx-pill primary">📄 {docs.length} {docs.length === 1 ? "PDF" : "PDFs"}</span>}
                   <span className="cx-pill ok">Free</span>
                 </div>
                 <span className="cx-accent" aria-hidden="true" />
                 <h3 className="cx-set-title">{c.name}</h3>
-                <span className="cx-more">View sets <span className="cx-chev" aria-hidden="true">⌄</span></span>
+                <span className="cx-more">{list.length > 0 ? "View sets" : "View PDFs"} <span className="cx-chev" aria-hidden="true">⌄</span></span>
               </summary>
-              <div className="cx-rows">{list.map(row)}</div>
+              <div className="cx-rows">{list.map(row)}{docs.map(pdfRow)}</div>
             </details>
           );
         })}
@@ -117,7 +121,7 @@ export default async function CustomerTests({ searchParams }) {
           </div>
         )}
         </CxSearch>
-        {allTests.length === 0 && pdfs.length === 0 && <div className="card empty">No free sets available yet. Check back soon.</div>}
+        {allTests.length === 0 && pdfs.length === 0 && catPdfs.length === 0 && <div className="card empty">No free sets available yet. Check back soon.</div>}
       </div>
     </>
   );

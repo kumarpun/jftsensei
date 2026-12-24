@@ -1,6 +1,7 @@
 import { query } from "@/lib/db";
 import { GATED_SQL } from "@/lib/access";
 import { subNameMap } from "@/lib/linked";
+import { packagePdfs } from "@/lib/pdfs";
 import { route, json } from "@/lib/api";
 import { categoryRank, setOrder } from "@/lib/categories";
 
@@ -16,7 +17,7 @@ export const GET = route(async ({ user }) => {
     const r = c != null ? catById.get(c) : null;
     return r?.link_id ? { linkId: String(r.link_id), linkRank: Number(r.link_rank) || 0, linkName: r.name } : {};
   };
-  const [packages, titles, mine, included, pkgCats] = await Promise.all([
+  const [packages, titles, mine, included, pkgCats, pdfs] = await Promise.all([
     query("SELECT * FROM packages WHERE is_active = 1 ORDER BY price, id"),
     query(
       `SELECT pc.package_id, t.id, t.title, t.category, t.category_id, t.folder, t.position, t.form_url, t.duration_seconds, (SELECT COUNT(*) FROM questions q WHERE q.test_id = t.id) AS question_count
@@ -38,6 +39,7 @@ export const GET = route(async ({ user }) => {
     query(
       `SELECT pt.package_id, t.category_id, t.category FROM package_tests pt JOIN tests t ON t.id = pt.test_id WHERE t.category_id IS NOT NULL`
     ),
+    packagePdfs(),
   ]);
   const order = await setOrder();
   titles.sort(order); // admin drag-and-drop set order
@@ -64,6 +66,11 @@ export const GET = route(async ({ user }) => {
     else standalone.push(p);
   }
   const testJson = (t) => ({ id: t.id, title: t.title, category: label(t.category_id, t.category), folder: t.folder || null, formUrl: t.form_url, durationSeconds: t.duration_seconds, questionCount: Number(t.question_count) });
+  // PDFs that come with the given packages, listed before purchase as a locked preview: no url, /pdf/[id] still requires access.
+  const pdfsJson = (ids) => {
+    const byId = new Map(pdfs.filter((d) => ids.includes(d.package_id)).map((d) => [d.id, { id: d.id, title: d.title, size: Number(d.size) }]));
+    return [...byId.values()];
+  };
   const grouped = [...groups].map(([c, list]) => {
     const p = list[0];
     const cp = catPkg.get(c);
@@ -82,6 +89,7 @@ export const GET = route(async ({ user }) => {
       price: Number(p.price),
       originalPrice: p.original_price === null ? null : Number(p.original_price),
       tests: tests.map(testJson),
+      pdfs: pdfsJson(list.map((x) => x.id)),
       categories: [],
       setCategories: [],
       myStatus: active ? "active" : pending ? "pending" : null,
@@ -101,6 +109,7 @@ export const GET = route(async ({ user }) => {
       price: Number(p.price),
       originalPrice: p.original_price === null ? null : Number(p.original_price),
       tests: titles.filter((r) => r.package_id === p.id).map(testJson),
+      pdfs: pdfsJson([p.id]),
       // Whole categories sold in the package (sub-category name shown when set) and categories of individually added sets.
       categories: cats.map((c) => ({ name: label(c.category_id, c.category), sets: Number(c.sets) })),
       setCategories: setCats.map((c) => label(c, catName.get(c))),

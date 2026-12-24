@@ -7,7 +7,7 @@ import { categoryRank, setOrder } from "@/lib/categories";
 export const GET = route(async ({ user }) => {
   const label = await subNameMap();
   const rank = await categoryRank();
-  const [purchases, tests, pdfs] = await Promise.all([
+  const [purchases, tests, pdfs, pkgCats, catRows] = await Promise.all([
     query(
       `SELECT pu.id, pu.package_id, pu.status, pu.expires_at, p.name, p.days,
               (pu.status = 'active' AND pu.expires_at > NOW()) AS live,
@@ -24,7 +24,18 @@ export const GET = route(async ({ user }) => {
        JOIN tests t ON t.id = pt.test_id AND t.is_published = 1 ORDER BY id`
     ),
     packagePdfs(),
+    query("SELECT package_id, category_id FROM package_categories"),
+    query("SELECT id, name, link_id FROM categories ORDER BY link_rank, id"),
   ]);
+  // Current name of the one category a package belongs to, as its Buy Packages card shows it: linked categories use the
+  // lead (lowest link_rank) one's name. The package's own name is fixed at creation, so it goes stale when the category is renamed.
+  const titleOf = (pkgId) => {
+    const ids = new Set([...pkgCats, ...tests].filter((r) => r.package_id === pkgId && r.category_id != null).map((r) => Number(r.category_id)));
+    if (ids.size !== 1) return null;
+    const cat = catRows.find((c) => ids.has(Number(c.id)));
+    if (!cat) return null;
+    return cat.link_id ? catRows.find((c) => c.link_id === cat.link_id).name : label(cat.id, cat.name);
+  };
   // Follow the admin's category order: sets by their category, purchases by their earliest category (newest first within a tie).
   const pkgRank = (id) => Math.min(1e9, ...tests.filter((t) => t.package_id === id).map((t) => rank(t.category_id)));
   tests.sort(await setOrder()); // admin set order (folders, then position)
@@ -36,6 +47,7 @@ export const GET = route(async ({ user }) => {
         id: p.id,
         packageId: p.package_id,
         name: p.name,
+        title: titleOf(p.package_id), // null when the package covers several categories
         days: p.days,
         // "active" (live) | "pending" | "expired"
         status: live ? "active" : p.status === "pending" ? "pending" : "expired",

@@ -34,7 +34,7 @@ export default function PdfUploadModal({ kinds, category, useBlob = false, class
         let res;
         const file = formData.get("file");
         // Same limit as PDF_MAX in lib/pdfs, which the server enforces.
-        if (file.size > 5 * 1024 * 1024) throw new Error("File is over 5 MB.");
+        if (file.size > 12 * 1024 * 1024) throw new Error("File is over 12 MB.");
         if (useBlob) {
           const blob = await uploadPresigned(`pdfs/${file.name}`, file, {
             access: "public",
@@ -76,7 +76,7 @@ export default function PdfUploadModal({ kinds, category, useBlob = false, class
                 </label>
               ))}
             </fieldset>}
-            <label>PDF file (max 5 MB)<input name="file" type="file" accept="application/pdf,.pdf" required /></label>
+            <label>PDF file (max 12 MB)<input name="file" type="file" accept="application/pdf,.pdf" required /></label>
             {error && <p className="error" role="alert">{error}</p>}
             <div className="ann-actions">
               <button type="button" onClick={() => setOpen(false)} disabled={pending}>Cancel</button>

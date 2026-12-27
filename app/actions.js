@@ -531,16 +531,68 @@ export async function renameFolder(_prev, formData) {
   if (!to) return { ok: false, message: "Enter a name.", at: Date.now() };
   if (to.length > 100) return { ok: false, message: "Name is too long (max 100).", at: Date.now() };
   if (to === from) return { ok: true, message: "Saved.", at: Date.now() };
-  const taken = await queryOne(
-    "SELECT 1 AS x FROM folders WHERE category_id = ? AND name = ? UNION SELECT 1 FROM tests WHERE category_id = ? AND folder = ? LIMIT 1",
-    [category, to, category, to]
-  );
-  if (taken) return { ok: false, message: "A folder with this name already exists here.", at: Date.now() };
+  if (await folderExists(category, to)) return { ok: false, message: "A folder with this name already exists here.", at: Date.now() };
   await query("UPDATE folders SET name = ? WHERE category_id = ? AND name = ?", [to, category, from]);
   await query("UPDATE tests SET folder = ? WHERE category_id = ? AND folder = ?", [to, category, from]);
   revalidatePath("/admin", "layout");
   revalidatePath("/customer", "layout");
   return { ok: true, message: "Folder renamed.", at: Date.now() };
+}
+
+// True when the category already has a folder with this name (saved, or only carried by its sets).
+const folderExists = async (category, name) => !!(await queryOne(
+  "SELECT 1 AS x FROM folders WHERE category_id = ? AND name = ? UNION SELECT 1 FROM tests WHERE category_id = ? AND folder = ? LIMIT 1",
+  [category, name, category, name]
+));
+
+// Copies a folder inside its category as "<name> (copy)": every set with its questions, in the same order.
+// Like a copied set, the copies start free and as drafts.
+export async function copyFolder(formData) {
+  await requireRole("admin");
+  const category = Number(formData.get("category"));
+  const from = String(formData.get("folder") || "");
+  if (!(category > 0) || !from) return;
+  const cat = await queryOne("SELECT id, name FROM categories WHERE id = ?", [category]);
+  if (!cat || !(await folderExists(category, from))) return;
+  let name;
+  for (let i = 1; !name || (await folderExists(category, name)); i++) {
+    const end = i === 1 ? " (copy)" : ` (copy ${i})`;
+    name = from.slice(0, 100 - end.length) + end;
+  }
+  const sets = await query("SELECT * FROM tests WHERE category_id = ? AND folder = ? ORDER BY position = 0, position, id", [category, from]);
+  await query("INSERT INTO folders (category_id, name) VALUES (?, ?)", [category, name]);
+  for (const t of sets) await cloneSet(t, { title: t.title, category: cat, folder: name });
+  revalidatePath("/admin", "layout");
+  revalidatePath("/customer", "layout");
+}
+
+// Moves a folder with all its sets to another category. Refuses a folder name already used there.
+// Paid sets stay paid and take the new category's price, if it has one.
+export async function moveFolder(formData) {
+  await requireRole("admin");
+  const from = Number(formData.get("category"));
+  const to = Number(formData.get("to"));
+  const name = String(formData.get("folder") || "");
+  const cat = to > 0 ? await queryOne("SELECT id, name, days, price, original_price FROM categories WHERE id = ?", [to]) : null;
+  if (!cat || to === from) return { ok: false, message: "Choose another category." };
+  if (!(from > 0) || !name || !(await folderExists(from, name))) return { ok: false, message: "This folder no longer exists. Reload the page." };
+  if (await folderExists(to, name)) return { ok: false, message: `"${cat.name}" already has a folder with this name. Rename one of them first.` };
+  await query("INSERT INTO folders (category_id, name) VALUES (?, ?)", [to, name]);
+  await query("UPDATE tests SET category_id = ?, category = ? WHERE category_id = ? AND folder = ?", [to, cat.name, from, name]);
+  await query("DELETE FROM folders WHERE category_id = ? AND name = ?", [from, name]);
+  if (cat.price !== null) {
+    // Only packages made of this category's sets alone; mixed and category-wide packages keep their own price.
+    await query(
+      `UPDATE packages SET days = ?, price = ?, original_price = ?
+       WHERE id IN (SELECT pt.package_id FROM package_tests pt JOIN tests t ON t.id = pt.test_id WHERE t.category_id = ? AND t.folder = ?)
+         AND id NOT IN (SELECT pt.package_id FROM package_tests pt JOIN tests t ON t.id = pt.test_id WHERE COALESCE(t.category_id, 0) <> ?)
+         AND id NOT IN (SELECT package_id FROM package_categories)`,
+      [cat.days, cat.price, cat.original_price, to, name, to]
+    );
+  }
+  revalidatePath("/admin", "layout");
+  revalidatePath("/customer", "layout");
+  return { ok: true };
 }
 
 // Publishes or unpublishes every set inside a folder at once (same flag as the per-set Publish/Unpublish).

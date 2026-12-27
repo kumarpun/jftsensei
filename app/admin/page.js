@@ -49,6 +49,9 @@ export default async function AdminTests({ searchParams }) {
   const grouped = (c) => !!c?.link_id && linkSize.get(c.link_id) > 1;
   const paidOf = (kind, target) => pkgRows.find((r) => r.kind === kind && String(r.target) === String(target));
 
+  // Choices for "Move to category": linked copies share a name, so the sub-category name and length tell them apart.
+  const moveTargets = groups.filter((g) => g.id).map((g) => ({ id: g.id, name: [g.name, g.cat.sub_name && `(${g.cat.sub_name})`, durationLabel(g.cat.days) && `· ${durationLabel(g.cat.days)}`].filter(Boolean).join(" ") }));
+
   const setRow = (t, i) => (
     <div className="cat-set" key={t.id} draggable data-set-id={t.id}>
       <div className="grow">
@@ -128,7 +131,7 @@ export default async function AdminTests({ searchParams }) {
         {(() => {
           const cards = groups.map((g) => {
           return (
-            <div className="cat-wrap" key={g.id ?? "none"}>
+            <div className="cat-wrap" key={g.id ?? "none"} data-cat-id={g.id ?? ""}>
             {g.id && <div className="cat-price-corner"><CategoryPrice category={g.id} name={g.name} cat={g.cat} paidCount={g.sets.filter((t) => paidOf("test", t.id)).length} total={g.sets.length} publishedCount={g.sets.filter((t) => t.is_published).length} /></div>}
             <button type="button" className="cat-close" aria-label="Close" title="Close (Esc)">✕</button>
             <details className="cat-card" open={String(cat) === String(g.id)}>
@@ -175,7 +178,7 @@ export default async function AdminTests({ searchParams }) {
                               <PagedList className="cat-sets set-scroll" search={fsets.map((t, i) => `${i + 1} ${t.title}`)}>{fsets.map(setRow)}</PagedList>
                             </details>
                             <div className="folder-menu">
-                              <FolderMenu key={fsets.map((t) => t.id).join(",")} category={g.id} categoryName={g.name} folder={fname} count={fsets.length} published={fpub} sets={g.sets.map((t) => ({ id: t.id, title: t.title, folder: t.folder || "", form: !!t.form_url && t.question_count === 0 }))} sections={sections} />
+                              <FolderMenu key={fsets.map((t) => t.id).join(",")} category={g.id} categoryName={g.name} folder={fname} count={fsets.length} published={fpub} paid={fsets.filter((t) => paidOf("test", t.id)).length} categories={moveTargets} sets={g.sets.map((t) => ({ id: t.id, title: t.title, folder: t.folder || "", form: !!t.form_url && t.question_count === 0 }))} sections={sections} />
                             </div>
                           </div>
                         );

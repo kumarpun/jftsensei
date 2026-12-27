@@ -7,7 +7,7 @@ import CategoryChecks from "@/components/CategoryChecks";
 import CategoryField from "@/components/CategoryField";
 import CategoryPrice from "@/components/CategoryPrice";
 import { toggleSetPaid, togglePdfVisible, deletePdf } from "@/app/actions";
-import { allCategoryPdfs, blobEnabled, fmtSize } from "@/lib/pdfs";
+import { allCategoryPdfs, blobEnabled, fmtSize, PDF_FOLDER } from "@/lib/pdfs";
 import PdfUploadModal from "@/components/PdfUploadModal";
 import PdfEditModal from "@/components/PdfEditModal";
 import ConfirmButton from "@/components/ConfirmButton";
@@ -31,7 +31,7 @@ export default async function AdminTests({ searchParams }) {
   const sections = await getSections();
   const pdfs = await allCategoryPdfs();
   const folderRows = await query("SELECT category_id, name, position FROM folders");
-  const catRows = await query("SELECT id, name, price, original_price, days, duration_seconds, position, sub_name, link_id, link_rank FROM categories");
+  const catRows = await query("SELECT id, name, price, original_price, days, duration_seconds, position, sub_name, link_id, link_rank, pdf_position FROM categories");
   // Categories are identified by id (names may repeat). Sets without a category go in a trailing group with id null.
   const groups = catRows
     .map((c) => ({ id: c.id, name: c.name, cat: c, sets: tests.filter((t) => t.category_id === c.id) }))
@@ -73,9 +73,10 @@ export default async function AdminTests({ searchParams }) {
   );
 
   // A category's PDFs, collapsed like a folder. Rows have no data-set-id, so they stay out of the set drag-and-drop.
-  const pdfList = (list) => list.length > 0 && (
+  const pdfList = (list, back) => (
     <details className="folder-card">
       <summary>
+        {back && <span className="folder-back" title="Back to all folders">‹ All folders</span>}
         <span className="folder-ico" aria-hidden="true">📄</span>
         <strong className="grow">PDFs</strong>
         <span className="muted">{list.length} {list.length === 1 ? "PDF" : "PDFs"}</span>
@@ -103,11 +104,20 @@ export default async function AdminTests({ searchParams }) {
     </details>
   );
 
+  const folderPos = (g) => new Map(folderRows.filter((f) => f.category_id === g.id).map((f) => [f.name, Number(f.position) || 1e9]));
   // A category's folders in their saved order (folders with no saved position last, by name).
   const folderNames = (g) => {
-    const pos = new Map(folderRows.filter((f) => f.category_id === g.id).map((f) => [f.name, Number(f.position) || 1e9]));
+    const pos = folderPos(g);
     return [...new Set([...pos.keys(), ...g.sets.map((t) => t.folder).filter(Boolean)])]
       .sort((x, y) => (pos.get(x) ?? 1e9) - (pos.get(y) ?? 1e9) || x.localeCompare(y));
+  };
+
+  // The same with the PDFs folder at its saved place (on top until it is dragged).
+  const withPdfs = (g) => {
+    const names = folderNames(g);
+    const pos = folderPos(g);
+    const at = names.findIndex((n) => (pos.get(n) ?? 1e9) >= (Number(g.cat.pdf_position) || 0));
+    return names.toSpliced(at < 0 ? names.length : at, 0, PDF_FOLDER);
   };
 
   return (
@@ -154,12 +164,13 @@ export default async function AdminTests({ searchParams }) {
                     <PdfUploadModal className="btn sm" category={{ id: g.id, name: g.name }} useBlob={blobEnabled()}>+ Add PDF</PdfUploadModal>
                   </div>
                 )}
-                {g.id && pdfList(pdfs.filter((p) => p.category_id === g.id))}
                 {g.id && (() => {
-                  const names = folderNames(g);
+                  const docs = pdfs.filter((p) => p.category_id === g.id);
+                  const names = docs.length > 0 ? withPdfs(g) : folderNames(g);
                   return (
-                    <SortableFolders key={names.join("|")} category={g.id} names={names}>
+                    <SortableFolders key={names.join("|")} category={g.id} names={names} labels={names.map((n) => n.trim())}>
                       {names.map((fname) => {
+                        if (fname === PDF_FOLDER) return <div className="folder-wrap" key={fname}>{pdfList(docs, names.length > 1)}</div>;
                         const fsets = g.sets.filter((t) => t.folder === fname);
                         const fpub = fsets.filter((t) => t.is_published).length;
                         return (

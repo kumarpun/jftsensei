@@ -14,7 +14,7 @@ import { fetchGoogleForm } from "@/lib/googleForm";
 import { setSetting } from "@/lib/settings";
 import { ensureOpenings } from "@/lib/openings";
 import { del as delBlob } from "@vercel/blob";
-import { ensurePdfs, PDF_MAX, pdfKinds, isBlobUrl } from "@/lib/pdfs";
+import { ensurePdfs, PDF_FOLDER, PDF_MAX, pdfKinds, isBlobUrl } from "@/lib/pdfs";
 import { notify, markAllRead, markRead, deleteNotifications } from "@/lib/notifications";
 
 const OPTS = ["A", "B", "C", "D"];
@@ -399,6 +399,7 @@ export async function copyCategory(formData) {
   const newIds = new Map();
   for (const t of sets) newIds.set(t.id, await cloneSet(t, { title: t.title, category: { id: newCatId, name }, folder: t.folder, published: !!t.is_published, linked: true }));
   await ensurePdfs();
+  await query("UPDATE categories SET pdf_position = ? WHERE id = ?", [src.pdf_position ?? null, newCatId]);
   for (const p of await query("SELECT id FROM pdfs WHERE category_id = ? ORDER BY id", [srcId])) {
     const { insertId } = await query(
       "INSERT INTO pdfs (title, kind, size, visible, blob_url, position, category_id, origin_id) SELECT title, kind, size, visible, blob_url, position, ?, COALESCE(origin_id, id) FROM pdfs WHERE id = ?",
@@ -466,6 +467,11 @@ export async function saveFolderOrder(category, names) {
   category = Number(category);
   if (!(category > 0) || !Array.isArray(names)) return;
   for (const [i, n] of names.entries()) {
+    if (n === PDF_FOLDER) {
+      await ensurePdfs();
+      await query("UPDATE categories SET pdf_position = ? WHERE id = ?", [i + 1, category]);
+      continue;
+    }
     const name = String(n || "").trim().slice(0, 100);
     if (!name) continue;
     await query("INSERT INTO folders (category_id, name, position) VALUES (?, ?, ?) ON DUPLICATE KEY UPDATE position = VALUES(position)", [category, name, i + 1]);

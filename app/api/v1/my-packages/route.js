@@ -1,6 +1,6 @@
 import { query } from "@/lib/db";
 import { subNameMap } from "@/lib/linked";
-import { packagePdfs } from "@/lib/pdfs";
+import { packagePdfs, pdfSlot } from "@/lib/pdfs";
 import { route, json } from "@/lib/api";
 import { categoryRank, setOrder } from "@/lib/categories";
 
@@ -40,6 +40,7 @@ export const GET = route(async ({ user }) => {
   const pkgRank = (id) => Math.min(1e9, ...tests.filter((t) => t.package_id === id).map((t) => rank(t.category_id)));
   tests.sort(await setOrder()); // admin set order (folders, then position)
   purchases.sort((a, b) => pkgRank(a.package_id) - pkgRank(b.package_id) || b.id - a.id);
+  const slot = await pdfSlot();
   return json({
     purchases: purchases.map((p) => {
       const live = Boolean(Number(p.live));
@@ -56,6 +57,8 @@ export const GET = route(async ({ user }) => {
         tests: tests.filter((t) => t.package_id === p.package_id).sort((a, b) => rank(a.category_id) - rank(b.category_id)).map((t) => ({ id: t.id, title: t.title, category: label(t.category_id, t.category), folder: t.folder || null, formUrl: t.form_url, durationSeconds: t.duration_seconds, questionCount: Number(t.question_count) })),
         // PDFs of the package's categories, only while it is active; fetch url with the Bearer header.
         pdfs: live ? pdfs.filter((d) => d.package_id === p.package_id).map((d) => ({ id: d.id, title: d.title, size: Number(d.size), url: `/pdf/${d.id}` })) : [],
+        // Folder name the PDFs group is shown just before; null = after all folders.
+        pdfsBeforeFolder: live ? slot(tests.filter((t) => t.package_id === p.package_id).sort((a, b) => rank(a.category_id) - rank(b.category_id)), pdfs.filter((d) => d.package_id === p.package_id)) : null,
       };
     }),
   });

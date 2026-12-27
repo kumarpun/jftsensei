@@ -6,7 +6,7 @@ import { formatDuration } from "@/lib/duration";
 import Countdown from "@/components/Countdown";
 import { categoryRank, setOrder } from "@/lib/categories";
 import { subNameMap } from "@/lib/linked";
-import { packagePdfs } from "@/lib/pdfs";
+import { packagePdfs, pdfSlot } from "@/lib/pdfs";
 
 export default async function MyPackages() {
   const user = await requireRole("customer");
@@ -35,6 +35,8 @@ export default async function MyPackages() {
   tests.sort(await setOrder()); // admin set order (folders, then position)
   tests.sort((a, b) => rank(a.category_id) - rank(b.category_id));
 
+  const slot = await pdfSlot();
+
   const isForm = (t) => t.form_url && Number(t.qc) === 0;
   const meta = (t) => [!isForm(t) && `${t.qc} questions`, t.duration_seconds > 0 && formatDuration(t.duration_seconds)].filter(Boolean).join(" · ");
 
@@ -55,7 +57,8 @@ export default async function MyPackages() {
   };
 
   // Sets without a folder first, then one collapsible group per folder (first-appearance order), as in the app.
-  const grouped = (list) => {
+  // The PDFs folder sits where the admin dragged it among the folders, or last.
+  const grouped = (list, docs) => {
     const groups = new Map();
     for (const t of list) {
       const k = t.folder || "";
@@ -63,7 +66,8 @@ export default async function MyPackages() {
       groups.get(k).push(t);
     }
     const keys = [...groups.keys()].sort((a, b) => (a ? 1 : 0) - (b ? 1 : 0));
-    return keys.map((k) => k
+    const at = keys.indexOf(slot(list, docs));
+    const out = keys.map((k) => k
       ? (
         <details className="cx-folder" key={`f-${k}`}>
           <summary><Icon name="folder" /><b>{k}</b><small>({groups.get(k).length})</small><span className="cx-folder-chev">⌄</span></summary>
@@ -71,9 +75,11 @@ export default async function MyPackages() {
         </details>
       )
       : groups.get(k).map(row));
+    if (docs.length > 0) out.splice(at < 0 ? out.length : at, 0, pdfGroup(docs));
+    return out;
   };
 
-  // The PDFs of the package's categories, collapsed like a folder after the sets.
+  // The PDFs of the package's categories, collapsed like a folder.
   const pdfGroup = (docs) => (
     <details className="cx-folder" key="pdfs">
       <summary><Icon name="doc" /><b>PDFs</b><small>({docs.length})</small><span className="cx-folder-chev">⌄</span></summary>
@@ -121,7 +127,7 @@ export default async function MyPackages() {
                 {p.live && <span className="cx-set-sub">Until {fmtDate(p.expires_at)}</span>}
                 {p.live && n + docs.length > 0 && <span className="cx-more">{n > 0 ? "View sets" : "View PDFs"} <span className="cx-chev">⌄</span></span>}
               </summary>
-              {p.live && n + docs.length > 0 && <div className="cx-rows">{grouped(list)}{docs.length > 0 && pdfGroup(docs)}</div>}
+              {p.live && n + docs.length > 0 && <div className="cx-rows">{grouped(list, docs)}</div>}
               {p.status === "pending" && <p className="cx-set-note">The admin will activate it once payment is confirmed.</p>}
             </details>
           );

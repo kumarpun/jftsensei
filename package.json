@@ -16,13 +16,13 @@
     "bcryptjs": "^3.0.3",
     "jose": "^6.2.12",
     "mysql2": "^3.24.6",
-    "next": "16.4.2",
+    "next": "16.4.6",
     "nodemailer": "^10.4.0",
     "react": "19.3.0",
     "react-dom": "19.3.0"
   },
   "devDependencies": {
     "eslint": "^9",
-    "eslint-config-next": "16.4.2"
+    "eslint-config-next": "16.4.6"
   }
 }

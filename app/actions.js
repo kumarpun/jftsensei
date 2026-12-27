@@ -903,12 +903,12 @@ export async function reviewPurchase(formData) {
         "UPDATE purchases SET status = 'active', starts_at = NOW(), expires_at = DATE_ADD(NOW(), INTERVAL ? DAY) WHERE id = ?",
         [pu.days, id]
       );
-      await notify({ audience: "user", userId: pu.user_id, kind: "approved", title: "Purchase approved", body: `Your purchase of "${pu.name}" has been approved. It is now active and ready to use.`, purchaseId: id });
+      await notify({ audience: "user", userId: pu.user_id, kind: "approved", title: "Request approved", body: `Your request for "${pu.name}" has been approved. It is now active and ready to use.`, purchaseId: id });
     }
   } else if (decision === "reject") {
     const pu = await queryOne("SELECT pu.user_id, p.name FROM purchases pu JOIN packages p ON p.id = pu.package_id WHERE pu.id = ? AND pu.status = 'pending'", [id]);
     await query("UPDATE purchases SET status = 'rejected' WHERE id = ? AND status = 'pending'", [id]);
-    if (pu) await notify({ audience: "user", userId: pu.user_id, kind: "rejected", title: "Purchase rejected", body: `Your purchase request for "${pu.name}" was not approved. Please contact support if you think this is a mistake.`, purchaseId: id });
+    if (pu) await notify({ audience: "user", userId: pu.user_id, kind: "rejected", title: "Request rejected", body: `Your request for "${pu.name}" was not approved. Please contact support if you think this is a mistake.`, purchaseId: id });
   } else if (decision === "remove") {
     await query("DELETE FROM purchases WHERE id = ?", [id]);
   }

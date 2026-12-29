@@ -1,15 +1,12 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { query, queryOne } from "@/lib/db";
-import { addQuestion, deleteQuestion } from "@/app/actions";
-import SetFormLink from "@/components/SetFormLink";
-import SetTabs from "@/components/SetTabs";
-import AddQuestionsImport from "@/components/AddQuestionsImport";
+import { deleteQuestion } from "@/app/actions";
+import AddQuestionPanel from "@/components/AddQuestionPanel";
 import { formatDuration } from "@/lib/duration";
-import QuestionFields from "@/components/QuestionFields";
 import { getSections } from "@/lib/sectionList";
+import DuplicateQuestionButton from "@/components/DuplicateQuestionButton";
 import EditQuestionButton from "@/components/EditQuestionButton";
-import SubmitButton from "@/components/SubmitButton";
 import { requireRole } from "@/lib/session";
 
 // Everything about one set and its questions. Used by the full page and by the pop-up over the admin list.
@@ -23,43 +20,14 @@ export default async function SetDetail({ id, popup = false }) {
   return (
     <>
       {!popup && <Link href="/admin" className="back">← All tests</Link>}
-      {/* A set with questions shows only its questions; the ways to add content are for an empty set. */}
       {questions.length === 0 && (
-        <>
-          <div className="page-head">
-            <div>
-              <h1>{test.title}</h1>
-              <p className="muted">{test.duration_seconds > 0 ? `${formatDuration(test.duration_seconds)} · ` : ""}0 questions · Total points: 0</p>
-            </div>
-            <span className={`badge ${test.is_published ? "ok" : ""}`}>{test.is_published ? "Published" : "Draft"}</span>
+        <div className="page-head">
+          <div>
+            <h1>{test.title}</h1>
+            <p className="muted">{test.duration_seconds > 0 ? `${formatDuration(test.duration_seconds)} · ` : ""}0 questions · Total points: 0</p>
           </div>
-
-          <div className="card">
-            <SetTabs
-              ariaLabel="Add questions another way"
-              panels={[
-                {
-                  id: "link",
-                  label: "Add Google Form link",
-                  node: <SetFormLink testId={test.id} url={test.form_url} />,
-                },
-                {
-                  id: "manual",
-                  label: "Add question manually",
-                  node: (
-                    <form action={addQuestion} className="stack">
-                      <input type="hidden" name="test_id" value={test.id} />
-                      <QuestionFields sections={sections} />
-                      <div><SubmitButton className="primary" pendingText="Adding…">Add question</SubmitButton></div>
-                    </form>
-                  ),
-                },
-                { id: "script", label: "Generate from script", node: <AddQuestionsImport testId={test.id} kind="script" /> },
-                { id: "import", label: "Import from Google Form", node: <AddQuestionsImport testId={test.id} kind="form" /> },
-              ]}
-            />
-          </div>
-        </>
+          <span className={`badge ${test.is_published ? "ok" : ""}`}>{test.is_published ? "Published" : "Draft"}</span>
+        </div>
       )}
 
       {questions.length > 0 && <h2 style={{ margin: "24px 0 12px" }}>Questions</h2>}
@@ -98,6 +66,7 @@ export default async function SetDetail({ id, popup = false }) {
           </ul>
           <div className="row" style={{ gap: 8 }}>
             <EditQuestionButton sections={sections} q={q} testId={test.id} number={i + 1} />
+            <DuplicateQuestionButton id={q.id} testId={test.id} />
             <form action={deleteQuestion}>
               <input type="hidden" name="id" value={q.id} />
               <input type="hidden" name="test_id" value={test.id} />
@@ -106,6 +75,7 @@ export default async function SetDetail({ id, popup = false }) {
           </div>
         </div>
       ))}
+      <AddQuestionPanel testId={test.id} formUrl={test.form_url} sections={sections} count={questions.length} />
     </>
   );
 }

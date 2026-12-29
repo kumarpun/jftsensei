@@ -347,6 +347,19 @@ export async function deleteTest(formData) {
   redirect("/admin");
 }
 
+// Copies a question row and its stored image into a set; returns the new question id.
+async function copyQuestion(q, testId) {
+  const r = await query(
+    `INSERT INTO questions (test_id, text, option_a, option_b, option_c, option_d, correct_option, marks, video_id, has_image, image_url, section, feedback, feedback_correct)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    [testId, q.text, q.option_a, q.option_b, q.option_c, q.option_d, q.correct_option, q.marks, q.video_id, q.has_image, q.image_url, q.section, q.feedback, q.feedback_correct]
+  );
+  if (q.has_image) {
+    await query("INSERT INTO question_images (question_id, mime, data) SELECT ?, mime, data FROM question_images WHERE question_id = ?", [r.insertId, q.id]);
+  }
+  return r.insertId;
+}
+
 // Duplicates a set (settings, questions, answers, feedback, images) as an unpublished draft and opens it.
 // Clones a set row with its questions and images. Lands as a draft unless `published` is set.
 async function cloneSet(src, { title, category, folder, published = false, linked = false }) {
@@ -355,16 +368,7 @@ async function cloneSet(src, { title, category, folder, published = false, linke
     [title.slice(0, 200), src.description, src.duration_seconds, src.duration_minutes, src.form_url, category?.name ?? null, category?.id ?? null, folder, published ? 1 : 0, linked ? (src.origin_id ?? src.id) : null]
   );
   const questions = await query("SELECT * FROM questions WHERE test_id = ? ORDER BY id", [src.id]);
-  for (const q of questions) {
-    const r = await query(
-      `INSERT INTO questions (test_id, text, option_a, option_b, option_c, option_d, correct_option, marks, video_id, has_image, image_url, section, feedback, feedback_correct)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      [res.insertId, q.text, q.option_a, q.option_b, q.option_c, q.option_d, q.correct_option, q.marks, q.video_id, q.has_image, q.image_url, q.section, q.feedback, q.feedback_correct]
-    );
-    if (q.has_image) {
-      await query("INSERT INTO question_images (question_id, mime, data) SELECT ?, mime, data FROM question_images WHERE question_id = ?", [r.insertId, q.id]);
-    }
-  }
+  for (const q of questions) await copyQuestion(q, res.insertId);
   return res.insertId;
 }
 
@@ -655,13 +659,24 @@ async function insertQuestion(testId, { text, opts, correct }, formData) {
   return res.insertId;
 }
 
+// Adds one typed question to a set and refreshes its page. Returns { ok, imageFailed } or { error }.
 export async function addQuestion(formData) {
   await requireRole("admin");
   const testId = Number(formData.get("test_id"));
-  const q = questionOf(formData);
-  if (q.error) return;
-  await saveImage(await insertQuestion(testId, q, formData), formData);
-  revalidatePath(`/admin/tests/${testId}`);
+  if (!testId) return { error: "Set not found." };
+  const res = await addFolderQuestion(formData);
+  if (res.ok) revalidatePath(`/admin/tests/${testId}`);
+  return res;
+}
+
+// Copies a question, with its image, to the end of the same set. Returns { id } of the copy or { error }.
+export async function duplicateQuestion(id, testId) {
+  await requireRole("admin");
+  const q = await queryOne("SELECT * FROM questions WHERE id = ? AND test_id = ?", [Number(id), Number(testId)]);
+  if (!q) return { error: "Question not found." };
+  const newId = await copyQuestion(q, q.test_id);
+  revalidatePath(`/admin/tests/${q.test_id}`);
+  return { id: newId };
 }
 
 // Adds one typed question from the folder menu, to the given set (test_id). An empty folder

@@ -9,7 +9,7 @@ import { query, queryOne } from "@/lib/db";
 import { createSession, destroySession, requireRole, getUser, getSessionId } from "@/lib/session";
 import { parseYouTubeId } from "@/lib/youtube";
 import { parseFormScript } from "@/lib/formScript";
-import { authenticate, registerCustomer, requestPasswordReset, resetPassword, RESET_ERRORS, changePassword, CHANGE_ERRORS, gradeAndSaveAttempt, requestPurchase, ensureCategoryPackage } from "@/lib/customer";
+import { authenticate, registerCustomer, requestPasswordReset, resetPassword, RESET_ERRORS, changePassword, CHANGE_ERRORS, gradeAndSaveAttempt, requestPurchase, cancelPurchase, ensureCategoryPackage } from "@/lib/customer";
 import { fetchGoogleForm } from "@/lib/googleForm";
 import { setSetting } from "@/lib/settings";
 import { ensureOpenings } from "@/lib/openings";
@@ -921,6 +921,18 @@ export async function requestPackage({ id, category } = {}) {
   revalidatePath("/customer/packages");
   revalidatePath("/customer/my-packages");
   return { status: res.status, whatsappUrl: res.whatsappUrl ?? null };
+}
+
+// Called from the "Cancel request" popup (components/BuyCard.js).
+export async function cancelPackageRequest(id) {
+  const user = await requireRole("customer");
+  const ok = await cancelPurchase(user, Number(id));
+  revalidatePath("/customer/packages");
+  revalidatePath("/customer/my-packages");
+  if (!ok) return { error: "This request is no longer pending." };
+  revalidatePath("/admin/packages");
+  revalidatePath("/admin/notifications");
+  return { ok: true };
 }
 
 export async function reviewPurchase(formData) {

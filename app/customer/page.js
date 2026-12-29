@@ -1,5 +1,4 @@
 import { formatDuration } from "@/lib/duration";
-import Link from "next/link";
 import { query } from "@/lib/db";
 import { ensurePassMark, isPassed, PASS_RULES_SQL } from "@/lib/passmark";
 import { GATED_SQL } from "@/lib/access";
@@ -7,6 +6,7 @@ import { mergeLinkedFree } from "@/lib/linked";
 import AnnouncementCard from "@/components/AnnouncementCard";
 import { requireRole } from "@/lib/session";
 import CxSearch from "@/components/CxSearch";
+import SetsPage, { count, EntryTile, PdfsPage } from "@/components/SetsPage";
 import OpeningCard from "@/components/OpeningCard";
 import { upcomingOpenings } from "@/lib/openings";
 import { categoryRank, setOrder } from "@/lib/categories";
@@ -14,7 +14,7 @@ import { visiblePdfs, freeCategoryPdfs, PDF_KINDS, pdfKinds } from "@/lib/pdfs";
 
 export default async function CustomerTests({ searchParams }) {
   const user = await requireRole("customer");
-  const { cat } = await searchParams;
+  const { cat, pdfs: pdfView } = await searchParams; // ?cat=<id>|general opens a sets page, ?pdfs=<kind> a PDF page
   // Sets sold through an active package (whole category or individually) live under My Packages / Buy Packages; All Tests shows only free ones.
   const order = await setOrder();
   await ensurePassMark();
@@ -23,8 +23,7 @@ export default async function CustomerTests({ searchParams }) {
             (SELECT MAX(a.score / a.total) FROM attempts a WHERE a.test_id = t.id AND a.user_id = ? AND a.total > 0) AS best,
             (SELECT a.score FROM attempts a WHERE a.test_id = t.id AND a.user_id = ? AND a.total > 0 ORDER BY a.score / a.total DESC, a.id DESC LIMIT 1) AS best_score,
             (SELECT a.total FROM attempts a WHERE a.test_id = t.id AND a.user_id = ? AND a.total > 0 ORDER BY a.score / a.total DESC, a.id DESC LIMIT 1) AS best_total,
-            ${PASS_RULES_SQL},
-            0 AS locked
+            ${PASS_RULES_SQL}
      FROM tests t WHERE t.is_published = 1
        AND NOT ${GATED_SQL}
        ORDER BY t.id`,
@@ -41,35 +40,42 @@ export default async function CustomerTests({ searchParams }) {
     const dur = t.duration_seconds > 0 ? ` · ${formatDuration(t.duration_seconds)}` : "";
     return t.question_count > 0 ? `${t.question_count} questions${dur}` : t.form_url ? `Google Form${dur}` : "";
   };
-  // One set row inside a category card (the app's SetCard row): number + title, meta line, best score and actions.
-  const row = (t, i) => (
-    <div className="cx-row" key={t.id}>
-      <div className="cx-row-main">
-        <div className="cx-row-title"><span className="cx-row-num">{String(i + 1).padStart(2, "0")}</span>{t.title}</div>
-        <div className="cx-row-meta">{meta(t)}{t.folder && <> · 📁 {t.folder}</>}</div>
-      </div>
-      <div className="cx-row-end">
-        {t.best !== null && <span className={`cx-pill ${isPassed(t.best_score, t.best_total, t) ? "ok" : "bad"}`}>Best {pct(t.best)}%</span>}
-        {t.form_url && (
-          <a className={`btn sm ${t.question_count > 0 ? "" : "primary"}`} href={t.form_url} target="_blank" rel="noopener noreferrer">Open Google Form ↗</a>
-        )}
-        {t.question_count > 0 && t.locked
-          ? <Link className="btn sm" href="/customer/packages">🔒 Get a package</Link>
-          : t.question_count > 0
-          ? <Link className="btn sm primary" href={`/customer/test/${t.id}`}>{t.best !== null ? "Retake" : "Start"}</Link>
-          : !t.form_url && <span className="cx-pill">Coming soon</span>}
-      </div>
-    </div>
-  );
-  const pdfRow = (p, i) => (
-    <a className="cx-row" key={`pdf-${p.id}`} href={`/pdf/${p.id}`} target="_blank" rel="noopener noreferrer">
-      <div className="cx-row-main">
-        <div className="cx-row-title"><span className="cx-row-num">{String(i + 1).padStart(2, "0")}</span>{p.title}</div>
-      </div>
-      <div className="cx-row-end"><span className="cx-pill primary">Open ↗</span></div>
-    </a>
-  );
+  // A set opens its test; one with only a Google Form opens the form (a set with both offers both).
+  const row = (t) => {
+    const form = t.form_url && !(t.question_count > 0);
+    return {
+      id: t.id,
+      title: t.title,
+      folder: t.folder,
+      form,
+      meta: meta(t),
+      badge: t.best !== null && <span className={`cx-pill ${isPassed(t.best_score, t.best_total, t) ? "ok" : "bad"}`}>Best {pct(t.best)}%</span>,
+      href: form ? t.form_url : t.question_count > 0 ? `/customer/test/${t.id}` : null,
+      external: form,
+      formHref: form ? null : t.form_url,
+      end: form ? "open" : t.question_count > 0 ? "chevron" : "soon",
+    };
+  };
   const none = allTests.filter((t) => !t.category);
+  // One entry per card; each opens its own page.
+  const cards = [
+    ...categories.map((c) => ({ key: String(c.id), name: c.name, sets: allTests.filter((t) => t.category_id === c.id), docs: catPdfs.filter((p) => p.category_id === c.id) })),
+    ...(none.length > 0 ? [{ key: "general", name: "General", sets: none, docs: [] }] : []),
+  ];
+  const kinds = Object.entries(PDF_KINDS)
+    .map(([kind, label]) => ({ kind, label: kind === "learning" ? "Learning Material" : label, docs: pdfs.filter((p) => pdfKinds(p.kind).includes(kind)) }))
+    .filter((k) => k.docs.length > 0);
+
+  const card = cards.find((c) => c.key === cat);
+  if (card) {
+    const here = `/customer?cat=${card.key}`;
+    return pdfView && card.docs.length > 0
+      ? <PdfsPage docs={card.docs} backHref={here} />
+      : <SetsPage title={card.name} rows={card.sets.map(row)} pdfCount={card.docs.length} pdfHref={`${here}&pdfs=1`} backHref="/customer" />;
+  }
+  const pdfKind = kinds.find((k) => k.kind === pdfView);
+  if (pdfKind) return <PdfsPage title={pdfKind.label} docs={pdfKind.docs} backHref="/customer" />;
+
   return (
     <>
       <div className="page-head">
@@ -81,50 +87,14 @@ export default async function CustomerTests({ searchParams }) {
       <div className="cx-list">
         {openings.map((o) => <OpeningCard key={o.id} label={o.label} date={o.date} at={o.at} />)}
         {featured.map((a) => <AnnouncementCard key={a.id} a={a} />)}
-        <CxSearch options={[...categories.map((c) => c.name), ...(none.length > 0 ? ["General"] : [])]}>
-        {Object.entries(PDF_KINDS).map(([kind, label]) => {
-          const list = pdfs.filter((p) => pdfKinds(p.kind).includes(kind));
-          if (list.length === 0) return null;
-          return (
-            <details className="cx-tile" key={kind} data-search-hide>
-              <summary>
-                <span className="cx-tile-ico" aria-hidden="true">{kind === "interview" ? "🎤" : "📖"}</span>
-                <span className="cx-tile-text">
-                  <b>{kind === "learning" ? "Learning Material" : label}</b>
-                  <small>📄 {list.length} {list.length === 1 ? "PDF" : "PDFs"}</small>
-                </span>
-                <span className="cx-chev" aria-hidden="true">⌄</span>
-              </summary>
-              <div className="cx-rows">
-                {list.map(pdfRow)}
-              </div>
-            </details>
-          );
-        })}
-        {categories.map((c) => {
-          const list = allTests.filter((t) => t.category_id === c.id);
-          const docs = catPdfs.filter((p) => p.category_id === c.id);
-          return (
-            <details className="cx-set" key={c.id} data-cat={c.name} open={String(cat) === String(c.id) || categories.length === 1}>
-              <summary>
-                <div className="cx-set-top">
-                  {list.length > 0 && <span className="cx-pill grad">{list.length} {list.length === 1 ? "set" : "sets"}</span>}
-                  {docs.length > 0 && <span className="cx-pill primary">📄 {docs.length} {docs.length === 1 ? "PDF" : "PDFs"}</span>}
-                  <span className="cx-pill ok">Free</span>
-                </div>
-                <span className="cx-accent" aria-hidden="true" />
-                <h3 className="cx-set-title">{c.name}</h3>
-                <span className="cx-more">{list.length > 0 ? "View sets" : "View PDFs"} <span className="cx-chev" aria-hidden="true">⌄</span></span>
-              </summary>
-              <div className="cx-rows">{list.map(row)}{docs.map(pdfRow)}</div>
-            </details>
-          );
-        })}
-        {none.length > 0 && (
-          <div className="cx-set cx-set-plain" data-cat="General">
-            <div className="cx-rows">{none.map(row)}</div>
-          </div>
-        )}
+        <CxSearch options={cards.map((c) => c.name)}>
+          {kinds.map((k) => (
+            <EntryTile key={k.kind} href={`/customer?pdfs=${k.kind}`} icon={k.kind === "interview" ? "mic" : "book"} title={k.label} sub={count(k.docs.length, "PDF")} subIcon="doc" data-search-hide />
+          ))}
+          {cards.map((c) => (
+            <EntryTile key={c.key} href={`/customer?cat=${c.key}`} icon="folder" title={c.name} data-cat={c.name}
+              sub={c.sets.length > 0 ? count(c.sets.length, "set") : count(c.docs.length, "PDF")} subIcon={c.sets.length > 0 ? "layers" : "doc"} />
+          ))}
         </CxSearch>
         {allTests.length === 0 && pdfs.length === 0 && catPdfs.length === 0 && <div className="card empty">No free sets available yet. Check back soon.</div>}
       </div>

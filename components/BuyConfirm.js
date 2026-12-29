@@ -1,13 +1,15 @@
 "use client";
 
 import { useState } from "react";
-import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
 import { requestPackage } from "@/app/actions";
+import CxDialog from "@/components/CxDialog";
+import BuyIcon from "@/components/BuyIcon";
 
 // Buy Now button + "Confirm purchase" popup, matching the mobile app (packages_tab.dart _buy).
+// `title` is the card's heading; `note` is the package name when the package spans several categories.
 // On "Yes, buy" the request is created and the WhatsApp payment chat opens in a new tab.
-export default function BuyConfirm({ id, category, categories, name, days, price }) {
+export default function BuyConfirm({ id, category, title, note, days, price }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -42,28 +44,22 @@ export default function BuyConfirm({ id, category, categories, name, days, price
 
   return (
     <>
-      <button type="button" className="pkg-btn" onClick={() => setOpen(true)}>Buy Now</button>
-      {open && createPortal(
-        <div className="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="buy-title" onMouseDown={(e) => e.target === e.currentTarget && close()}>
-          <div className="buy-modal">
-            <div className="buy-icon" aria-hidden="true">
-              <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z" /><path d="M3 6h18" /><path d="M16 10a4 4 0 0 1-8 0" /></svg>
-            </div>
-            <h2 id="buy-title">Confirm purchase</h2>
-            <dl className="buy-rows">
-              {categories && <><dt>Category</dt><dd>{categories}</dd></>}
-              <dt>Package</dt><dd>{name} · {days} {days === 1 ? "day" : "days"}</dd>
-              <dt>Price</dt><dd className="strong">रु {price}</dd>
-            </dl>
-            <p className="buy-note">💬 You will finish the payment on WhatsApp.</p>
-            {error && <p className="buy-error" role="alert">{error}</p>}
-            <div className="buy-actions">
-              <button type="button" className="buy-no" onClick={close} disabled={busy}>No</button>
-              <button type="button" className="buy-yes" onClick={buy} disabled={busy} aria-busy={busy} autoFocus>{busy ? "Requesting…" : "Yes, buy"}</button>
-            </div>
+      <button type="button" className="bp-btn bp-btn-buy" onClick={() => setOpen(true)}><BuyIcon name="cart" size={20} />Buy Now</button>
+      {open && (
+        <CxDialog title="Confirm purchase" icon={<BuyIcon name="cart" size={24} />} onClose={close}>
+          <h3 className="bp-dialog-title">{title}</h3>
+          {note && <p className="bp-dialog-sub">{note}</p>}
+          <dl className="bp-facts-box">
+            <div><dt>Duration</dt><dd>{days} {days === 1 ? "day" : "days"}</dd></div>
+            <div><dt>Price</dt><dd>रु {price}</dd></div>
+          </dl>
+          <p className="bp-dialog-note"><BuyIcon name="chat" size={16} />You will finish the payment on WhatsApp.</p>
+          {error && <p className="bp-error" role="alert">{error}</p>}
+          <div className="bp-actions">
+            <button type="button" className="bp-btn bp-btn-soft" onClick={close} disabled={busy}>No</button>
+            <button type="button" className="bp-btn bp-btn-buy" onClick={buy} disabled={busy} aria-busy={busy} autoFocus>{busy ? "Requesting…" : "Yes, buy"}</button>
           </div>
-        </div>,
-        document.body
+        </CxDialog>
       )}
     </>
   );

@@ -1,4 +1,4 @@
-import { Geist, Geist_Mono } from "next/font/google";
+import { Geist, Geist_Mono, Outfit } from "next/font/google";
 import { cookies } from "next/headers";
 import "./globals.css";
 import "./customer.css";
@@ -11,6 +11,8 @@ import { unreadCount, listNotifications } from "@/lib/notifications";
 
 const geistSans = Geist({ variable: "--font-geist-sans", subsets: ["latin"] });
 const geistMono = Geist_Mono({ variable: "--font-geist-mono", subsets: ["latin"] });
+// Headings and prices on the customer Buy Packages page, as in the mobile app.
+const outfit = Outfit({ variable: "--font-outfit", subsets: ["latin"], weight: "700", preload: false });
 
 export const metadata = {
   title: "JFTSENSEI",
@@ -25,9 +27,9 @@ export default async function RootLayout({ children }) {
   const recent = user?.role === "admin" ? await listNotifications("admin", null, 8).catch(() => []) : [];
   const stored = (await cookies()).get("theme")?.value;
   const side = (await cookies()).get("side")?.value === "min" ? "min" : "full";
-  const theme = stored === "dark" || stored === "light" ? stored : undefined;
+  const theme = stored === "dark" ? "dark" : "light"; // light unless the user picked dark
   return (
-    <html lang="en" className={`${geistSans.variable} ${geistMono.variable}`} data-theme={theme} data-side={side} data-role={user?.role} suppressHydrationWarning>
+    <html lang="en" className={`${geistSans.variable} ${geistMono.variable} ${outfit.variable}`} data-theme={theme} data-side={side} data-role={user?.role} suppressHydrationWarning>
       <body>
         <div className={user ? (user.role === "customer" ? "shell no-side" : "shell") : undefined}>
           {user?.role !== "customer" && <Nav user={user} collapsed={side === "min"} unread={unread} />}

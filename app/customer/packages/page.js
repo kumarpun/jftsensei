@@ -1,22 +1,23 @@
 import { GATED_SQL } from "@/lib/access";
-import { Fragment } from "react";
-import { durationLabel, subNameMap } from "@/lib/linked";
-import VariantTabs from "@/components/VariantTabs";
+import { formatDuration } from "@/lib/duration";
+import { mergeLinkedFree, subNameMap } from "@/lib/linked";
+import { packagePdfs } from "@/lib/pdfs";
 import { query } from "@/lib/db";
 import { requireRole } from "@/lib/session";
-import BuyConfirm from "@/components/BuyConfirm";
+import BuyCard from "@/components/BuyCard";
 import CxSearch from "@/components/CxSearch";
-import { fmtDate } from "@/lib/dates";
+import SetsPage, { count, PdfsPage } from "@/components/SetsPage";
 import { categoryRank, setOrder } from "@/lib/categories";
 
-export default async function BuyPackages() {
+export default async function BuyPackages({ searchParams }) {
+  const { sets: setsView, pdfs: pdfView } = await searchParams; // ?sets=<plan key> opens that plan's sets page
   const label = await subNameMap();
   const rank = await categoryRank();
   const catRows = await query("SELECT id, name, link_id, link_rank FROM categories");
   const catName = new Map(catRows.map((r) => [r.id, r.name]));
   const catLink = new Map(catRows.map((r) => [r.id, r]));
   const user = await requireRole("customer");
-  const [packages, included, titles, mine, pkgCats] = await Promise.all([
+  const [packages, included, titles, mine, pkgCats, pdfs, freeRows] = await Promise.all([
     query("SELECT * FROM packages WHERE is_active = 1 ORDER BY price, id"),
     query(
     `SELECT pc.package_id, pc.category_id, MAX(t.category) AS category, COUNT(t.id) AS sets
@@ -24,22 +25,31 @@ export default async function BuyPackages() {
      GROUP BY pc.package_id, pc.category_id ORDER BY category, pc.category_id`
   ),
     query(
-    `SELECT pc.package_id, t.id, t.title, t.category, t.category_id, t.folder, t.position
+    `SELECT pc.package_id, t.id, t.title, t.category, t.category_id, t.folder, t.position, t.duration_seconds,
+            (SELECT COUNT(*) FROM questions q WHERE q.test_id = t.id) AS question_count
      FROM package_categories pc JOIN tests t ON t.category_id = pc.category_id AND t.is_published = 1 WHERE ${GATED_SQL}
      UNION
-     SELECT pt.package_id, t.id, t.title, t.category, t.category_id, t.folder, t.position
+     SELECT pt.package_id, t.id, t.title, t.category, t.category_id, t.folder, t.position, t.duration_seconds,
+            (SELECT COUNT(*) FROM questions q WHERE q.test_id = t.id) AS question_count
      FROM package_tests pt JOIN tests t ON t.id = pt.test_id AND t.is_published = 1 ORDER BY id`
   ),
     query(
-    `SELECT package_id, status, expires_at FROM purchases
+    `SELECT id, package_id, status FROM purchases
      WHERE user_id = ? AND (status = 'pending' OR (status = 'active' AND expires_at > NOW()))`,
     [user.id]),
     query(
     `SELECT pt.package_id, t.category_id, t.category FROM package_tests pt JOIN tests t ON t.id = pt.test_id WHERE t.category_id IS NOT NULL`
   ),
+    packagePdfs(),
+    query(
+    `SELECT t.id, t.origin_id, t.title, t.category, t.category_id, t.folder, t.position, t.duration_seconds,
+            (SELECT COUNT(*) FROM questions q WHERE q.test_id = t.id) AS question_count
+     FROM tests t WHERE t.is_published = 1 AND NOT ${GATED_SQL} ORDER BY t.id`
+  ),
   ]);
 
   const order = await setOrder();
+  const freeSets = (await mergeLinkedFree(freeRows.sort(order))).filter((t) => t.question_count > 0);
   titles.sort(order); // admin drag-and-drop set order
 
   // Only packages with at least one published paid set are on sale.
@@ -67,51 +77,42 @@ export default async function BuyPackages() {
     if (cats.length === 1 && setCats.length === 0 && groups.has(cats[0].category_id) && !catPkg.has(cats[0].category_id)) catPkg.set(cats[0].category_id, p);
     else standalone.push(p);
   }
-  // Search/filter label of a standalone package: its category names, else its own name (as in the app).
-  const pkgLabel = (p) => {
+  // Category names of a standalone package. They head its card (and label it in the search/filter), as in the app.
+  const pkgNames = (p) => {
     const { cats, setCats } = info(p);
-    const names = [...new Set([...cats.map((c) => label(c.category_id, c.category)), ...setCats.map((c) => label(c, catName.get(c)))])];
-    return names.length ? names.join(", ") : p.name;
+    return [...new Set([...cats.map((c) => label(c.category_id, c.category)), ...setCats.map((c) => label(c, catName.get(c)))])];
   };
-  // Category names shown in the Buy Now confirmation (none for a package without categories, as in the app).
-  const buyCats = (p) => {
-    const { cats, setCats } = info(p);
-    return [...new Set([...cats.map((c) => label(c.category_id, c.category)), ...setCats.map((c) => label(c, catName.get(c)))])].join(", ");
+  const prices = (p) => ({ days: p.days, price: Number(p.price), oldPrice: p.original_price ? Number(p.original_price) : null });
+  // What a plan's sets page lists: the paid sets, then the free sets of the same categories (matched by name), as in the app.
+  // Form links stay on the server: these sets are not unlocked yet.
+  const plain = (name) => String(name || "").replace(/\s+/g, "").toLowerCase();
+  const contents = (list, names, pkgIds, showCat) => {
+    const cats = new Set([...names, ...list.map((t) => t.category && label(t.category_id, t.category))].map(plain).filter(Boolean));
+    const meta = (t) => [t.question_count > 0 && count(Number(t.question_count), "question"), t.duration_seconds > 0 && formatDuration(t.duration_seconds)].filter(Boolean).join(" · ");
+    return {
+      rows: [
+        ...list.map((t) => ({ id: t.id, title: t.title, folder: t.folder, meta: [showCat && t.category && label(t.category_id, t.category), meta(t)].filter(Boolean).join(" · "), end: "lock" })),
+        ...freeSets.filter((t) => cats.has(plain(t.category))).map((t) => ({ id: t.id, title: t.title, folder: t.folder, meta: meta(t), strong: true, href: `/customer/test/${t.id}`, end: "free" })),
+      ],
+      docs: [...new Map(pdfs.filter((d) => pkgIds.includes(d.package_id)).map((d) => [d.id, d])).values()],
+    };
   };
-  const card = (p, bare) => {
-    const { cats, list, setCats } = info(p);
+  const linkName = (c) => (linkOf(c)?.link_id ? catName.get(c) : "");
+  // Plan data for components/BuyCard.js. Active packages never get here: they are filtered out below.
+  const pkgVariant = (p) => {
     const own = mine.find((m) => m.package_id === p.id);
-    const body = (
-        <>
-          {setCats.length > 0 && <h2 className="pkg-cat">{setCats.map((c) => label(c, catName.get(c))).join(", ")}</h2>}
-          <div className="pkg-badges">
-            <span className="pkg-badge solid">◷ {p.days} {p.days === 1 ? "day" : "days"}</span>
-            <span className="pkg-badge">{list.length} {list.length === 1 ? "set" : "sets"}</span>
-            {cats.map((c) => <span className="pkg-badge" key={c.category_id}>{String(c.sets).padStart(2, "0")} {label(c.category_id, c.category)}</span>)}
-          </div>
-          <h3 className="pkg-name">{p.name}</h3>
-          <div className="pkg-buy">
-            <div className="pkg-price">
-              {p.original_price && <s>{Number(p.original_price)}</s>}
-              <b>{Number(p.price)}</b>
-            </div>
-            {!own && (
-              <BuyConfirm id={p.id} categories={buyCats(p)} name={p.name} days={p.days} price={Number(p.price)} />
-            )}
-            {own?.status === "pending" && <button className="pkg-btn" disabled>Requested</button>}
-            {own?.status === "active" && <button className="pkg-btn" disabled>Active</button>}
-          </div>
-          {own?.status === "active" && <div className="muted pkg-note">Active until {fmtDate(own.expires_at)}</div>}
-          {own?.status === "pending" && <div className="muted pkg-note">Waiting for admin approval after payment.</div>}
-          <details className="pkg-more">
-            <summary>Learn More</summary>
-            {p.description && <p>{p.description}</p>}
-            {list.length > 0 && <ul>{list.map((t) => <li key={t.id}>{t.title}{t.category && <span className="muted"> · {label(t.category_id, t.category)}</span>}{t.folder && <span className="muted"> · 📁 {t.folder}</span>}</li>)}</ul>}
-            {!p.description && list.length === 0 && <p className="muted">No details yet.</p>}
-          </details>
-        </>
-      );
-    return bare ? body : <div className="pkg" key={p.id} data-cat={pkgLabel(p)} data-find={p.name}>{body}</div>;
+    const several = pkgNames(p).length > 1;
+    return {
+      key: `p${p.id}`,
+      id: p.id,
+      name: p.name,
+      note: several ? p.name : "",
+      ...prices(p),
+      description: p.description || "",
+      ...contents(info(p).list, [...pkgNames(p), linkName(pkgCat(p))], [p.id], several),
+      pending: own?.status === "pending",
+      purchaseId: own?.status === "pending" ? own.id : null,
+    };
   };
 
   // A grouped category counts as bought when its category-wide package, or every set in it, is active.
@@ -121,42 +122,21 @@ export default async function BuyPackages() {
     return cpOwn?.status === "active" || list.every((x) => mine.some((m) => m.package_id === x.id && m.status === "active"));
   };
 
-  const groupCard = (c, list, bare) => {
-          const p = list[0];
-          const sets = list.flatMap((x) => info(x).list).sort(order);
-          const cp = catPkg.get(c);
-          const cpOwn = cp && mine.find((m) => m.package_id === cp.id);
-          const owns = list.map((x) => mine.find((m) => m.package_id === x.id));
-          const active = groupActive(c, list);
-          const pending = !active && (cpOwn?.status === "pending" || owns.every((o) => o));
-          const until = cpOwn?.status === "active" ? cpOwn.expires_at : owns[0]?.expires_at;
-          const body = (
-            <>
-              <div className="pkg-badges">
-                <span className="pkg-badge solid">◷ {p.days} {p.days === 1 ? "day" : "days"}</span>
-                <span className="pkg-badge">{sets.length} {sets.length === 1 ? "set" : "sets"}</span>
-              </div>
-              <h3 className="pkg-name">{label(c, catName.get(c))}</h3>
-              <div className="pkg-buy">
-                <div className="pkg-price">
-                  {p.original_price && <s>{Number(p.original_price)}</s>}
-                  <b>{Number(p.price)}</b>
-                </div>
-                {!active && !pending && (
-                  <BuyConfirm category={c} categories={label(c, catName.get(c))} name={label(c, catName.get(c))} days={p.days} price={Number(p.price)} />
-                )}
-                {pending && <button className="pkg-btn" disabled>Requested</button>}
-                {active && <button className="pkg-btn" disabled>Active</button>}
-              </div>
-              {active && <div className="muted pkg-note">Active until {fmtDate(until)}</div>}
-              {pending && <div className="muted pkg-note">Waiting for admin approval after payment.</div>}
-              <details className="pkg-more">
-                <summary>Learn More</summary>
-                <ul>{sets.map((t) => <li key={t.id}>{t.title}{t.folder && <span className="muted"> · 📁 {t.folder}</span>}</li>)}</ul>
-              </details>
-            </>
-          );
-          return bare ? body : <div className="pkg" key={c} data-cat={label(c, catName.get(c))} data-find={p.name}>{body}</div>;
+  const groupVariant = (c, list) => {
+    const cp = catPkg.get(c);
+    const cpOwn = cp && mine.find((m) => m.package_id === cp.id);
+    return {
+      key: `c${c}`,
+      category: c,
+      name: label(c, catName.get(c)),
+      note: "",
+      ...prices(list[0]),
+      description: "",
+      ...contents([...new Map(list.flatMap((x) => info(x).list).map((t) => [t.id, t])).values()].sort(order), [linkName(c)], list.map((x) => x.id), false),
+      pending: cpOwn?.status === "pending" || list.every((x) => mine.some((m) => m.package_id === x.id)),
+      // Requests made set by set are several purchases, so only the category-wide one can be cancelled here.
+      purchaseId: cpOwn?.status === "pending" ? cpOwn.id : null,
+    };
   };
 
   // Cards follow the admin's category order (a package ranks by its earliest category).
@@ -166,49 +146,51 @@ export default async function BuyPackages() {
   const pkgCat = (p) => { const { cats, setCats } = info(p); const ids = [...cats.map((c) => c.category_id), ...setCats]; return ids.length === 1 ? ids[0] : null; };
   const linkOf = (c) => (c != null ? catLink.get(c) ?? null : null);
   const all = [
-    ...[...groups].filter(([c, list]) => !groupActive(c, list)).map(([c, list]) => ({ r: rank(c), id: list[0].id, cat: label(c, catName.get(c)), find: list[0].name, link: linkOf(c), days: list[0].days, price: list[0].price, node: groupCard(c, list), body: () => groupCard(c, list, true) })),
-    ...standalone.filter((p) => !mine.some((m) => m.package_id === p.id && m.status === "active")).map((p) => ({ r: pkgRank(p), id: p.id, cat: pkgLabel(p), find: p.name, link: linkOf(pkgCat(p)), days: p.days, price: p.price, node: card(p), body: () => card(p, true) })),
+    ...[...groups].filter(([c, list]) => !groupActive(c, list)).map(([c, list]) => ({ r: rank(c), id: list[0].id, cat: label(c, catName.get(c)), find: list[0].name, link: linkOf(c), days: list[0].days, price: list[0].price, variant: groupVariant(c, list) })),
+    ...standalone.filter((p) => !mine.some((m) => m.package_id === p.id && m.status === "active")).map((p) => ({ r: pkgRank(p), id: p.id, cat: pkgNames(p).join(", ") || p.name, find: p.name, link: linkOf(pkgCat(p)), days: p.days, price: p.price, variant: pkgVariant(p) })),
   ].sort((a, b) => a.r - b.r || a.id - b.id);
-  // Linked cards merge into one card (at the first one's place) with a pill per length/price.
+  // Linked cards merge into one card (at the first one's place) with a plan tile per length/price.
   const byLink = new Map();
   for (const e of all) if (e.link?.link_id) byLink.set(e.link.link_id, [...(byLink.get(e.link.link_id) || []), e]);
   const entries = [];
   for (const e of all) {
     const m = e.link?.link_id ? byLink.get(e.link.link_id) : null;
-    if (!m || m.length === 1) { entries.push(e); continue; }
+    if (!m || m.length === 1) { entries.push({ ...e, key: e.variant.key, variants: [e.variant] }); continue; }
     if (m[0] !== e) continue;
     const vs = [...m].sort((a, b) => (Number(a.days) || 1e9) - (Number(b.days) || 1e9) || Number(a.price) - Number(b.price) || a.id - b.id);
     const lead = [...m].sort((a, b) => (Number(a.link.link_rank) || 0) - (Number(b.link.link_rank) || 0))[0];
     const cat = catName.get(lead.link.id) || lead.cat;
-    entries.push({
-      ...e,
-      cat,
-      node: (
-        <div className="pkg" key={`link:${e.link.link_id}`} data-cat={cat} data-find={vs.map((v) => `${v.cat} ${v.find}`).join(" ")}>
-          <VariantTabs labels={vs.map((v) => [durationLabel(v.days), Number(v.price)].filter((x) => x != null).join(" · "))} itemClass="pkg-variant">
-            {vs.map((v) => <Fragment key={v.id}>{v.body()}</Fragment>)}
-          </VariantTabs>
-        </div>
-      ),
-    });
+    entries.push({ key: `link:${e.link.link_id}`, cat, find: vs.map((v) => `${v.cat} ${v.find}`).join(" "), variants: vs.map((v) => v.variant) });
   }
+
+  const entry = entries.find((e) => e.variants.some((v) => v.key === setsView));
+  if (entry) {
+    const v = entry.variants.find((x) => x.key === setsView);
+    const here = `/customer/packages?sets=${v.key}`;
+    // Going back keeps the plan that was chosen on the card.
+    const back = entry.variants.length > 1 ? `/customer/packages?plan=${v.key}` : "/customer/packages";
+    return pdfView && v.docs.length > 0
+      ? <PdfsPage docs={v.docs} backHref={here} locked />
+      : <SetsPage title={entry.cat} note={v.note} description={v.description} rows={v.rows} pdfCount={v.docs.length} pdfHref={`${here}&pdfs=1`} backHref={back} />;
+  }
+  // The cards only need the number of sets.
+  const forCard = ({ rows, docs, description, ...v }) => ({ ...v, setCount: rows.length });
   const options = [...new Set(entries.map((e) => e.cat))];
 
   return (
     <>
-      <div className="page-head">
-        <div>
-          <h1>Packages</h1>
-          <p className="muted">Choose a package to unlock its sets for a set number of days.</p>
-        </div>
-      </div>
+      <header className="bp-hero">
+        <h1>Choose your package</h1>
+      </header>
       <CxSearch options={options}>
-        <div className="grid cols-2">
-          {entries.map((e) => e.node)}
-        </div>
+        {entries.map((e) => <BuyCard key={e.key} heading={e.cat} find={e.find} variants={e.variants.map(forCard)} />)}
       </CxSearch>
-      {onSale.length === 0 && <div className="card empty">No packages are on sale right now.</div>}
-      {onSale.length > 0 && entries.length === 0 && <div className="card empty">You already have every package. Find them under My Packages.</div>}
+      {entries.length === 0 && (
+        <div className="card empty">
+          <b>Nothing to buy right now</b>
+          {onSale.length > 0 && <div className="muted">Your purchased packages are under My Packages.</div>}
+        </div>
+      )}
     </>
   );
 }

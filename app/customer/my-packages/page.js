@@ -4,6 +4,7 @@ import { requireRole } from "@/lib/session";
 import { fmtDate } from "@/lib/dates";
 import { formatDuration } from "@/lib/duration";
 import BuyIcon from "@/components/BuyIcon";
+import CxEmpty from "@/components/CxEmpty";
 import Countdown from "@/components/Countdown";
 import SetsPage, { count, PdfsPage } from "@/components/SetsPage";
 import { categoryRank, setOrder } from "@/lib/categories";
@@ -70,7 +71,7 @@ export default async function MyPackages({ searchParams }) {
 
   return (
     <>
-      <div className="page-head">
+      <div className="page-head cx-tab-head">
         <div>
           <h1>My Packages</h1>
           <p className="muted">Packages you have requested or unlocked.</p>
@@ -80,12 +81,9 @@ export default async function MyPackages({ searchParams }) {
         {cards.map((c) => <OwnedCard key={c.p.id} {...c} />)}
       </div>
       {purchases.length === 0 && (
-        <div className="card empty cx-empty">
-          <span className="cx-empty-ico"><BuyIcon name="library" size={34} /></span>
-          <b>No packages yet</b>
-          <span className="muted">Packages you buy show up here.</span>
+        <CxEmpty icon={<BuyIcon name="library" size={34} />} title="No packages yet" text="Packages you buy show up here.">
           <Link className="btn primary" href="/customer/packages">Browse packages</Link>
-        </div>
+        </CxEmpty>
       )}
     </>
   );

@@ -5,6 +5,7 @@ import "./customer.css";
 import "./admin.css";
 import Nav from "@/components/Nav";
 import TopBar from "@/components/TopBar";
+import CxHeader from "@/components/CxHeader";
 import CustomerNav from "@/components/CustomerNav";
 import { getUser } from "@/lib/session";
 import { unreadCount, listNotifications } from "@/lib/notifications";
@@ -23,7 +24,7 @@ export const viewport = { width: "device-width", initialScale: 1 };
 
 export default async function RootLayout({ children }) {
   const user = await getUser();
-  const unread = user?.role === "admin" ? await unreadCount("admin", null).catch(() => 0) : 0;
+  const unread = user ? await (user.role === "admin" ? unreadCount("admin", null) : unreadCount("user", user.id)).catch(() => 0) : 0;
   const recent = user?.role === "admin" ? await listNotifications("admin", null, 8).catch(() => []) : [];
   const stored = (await cookies()).get("theme")?.value;
   const side = (await cookies()).get("side")?.value === "min" ? "min" : "full";
@@ -36,6 +37,7 @@ export default async function RootLayout({ children }) {
           {user ? (
             <div className="main-col">
               <TopBar user={user} unread={unread} recent={recent.map((n) => ({ id: n.id, kind: n.kind, title: n.title, body: n.body, is_read: !!n.is_read, at: new Date(n.created_at).toISOString() }))} />
+              {user.role === "customer" && <CxHeader user={{ name: user.name, email: user.email }} unread={unread} />}
               <main className="container">{children}</main>
               {user.role === "customer" && <CustomerNav />}
             </div>

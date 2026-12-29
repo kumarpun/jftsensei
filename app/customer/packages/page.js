@@ -5,6 +5,8 @@ import { packagePdfs } from "@/lib/pdfs";
 import { query } from "@/lib/db";
 import { requireRole } from "@/lib/session";
 import BuyCard from "@/components/BuyCard";
+import CxEmpty from "@/components/CxEmpty";
+import MdIcon from "@/components/MdIcon";
 import CxSearch from "@/components/CxSearch";
 import SetsPage, { count, PdfsPage } from "@/components/SetsPage";
 import { categoryRank, setOrder } from "@/lib/categories";
@@ -182,15 +184,18 @@ export default async function BuyPackages({ searchParams }) {
       <header className="bp-hero">
         <h1>Choose your package</h1>
       </header>
-      <CxSearch options={options}>
-        {entries.map((e) => <BuyCard key={e.key} heading={e.cat} find={e.find} variants={e.variants.map(forCard)} />)}
-      </CxSearch>
-      {entries.length === 0 && (
-        <div className="card empty">
-          <b>Nothing to buy right now</b>
-          {onSale.length > 0 && <div className="muted">Your purchased packages are under My Packages.</div>}
-        </div>
-      )}
+      <div className="cx-sheet">
+        <CxSearch options={options}>
+          {entries.map((e) => <BuyCard key={e.key} heading={e.cat} find={e.find} variants={e.variants.map(forCard)} />)}
+        </CxSearch>
+        {entries.length === 0 && (<>
+          <div className="cx-mob"><CxEmpty icon={<MdIcon name="store" size={34} />} title="Nothing to buy right now" text={onSale.length > 0 ? "Your purchased packages are under My Packages." : "New packages will show up here."} /></div>
+          <div className="card empty cx-desk">
+            <b>Nothing to buy right now</b>
+            {onSale.length > 0 && <div className="muted">Your purchased packages are under My Packages.</div>}
+          </div>
+        </>)}
+      </div>
     </>
   );
 }

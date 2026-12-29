@@ -14,7 +14,7 @@ export default async function MyResults() {
   );
   return (
     <>
-      <div className="page-head">
+      <div className="page-head cx-tab-head">
         <div>
           <h1>My results</h1>
           <p className="muted">Your attempt history.</p>

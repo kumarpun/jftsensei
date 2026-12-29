@@ -5,6 +5,9 @@ import { GATED_SQL } from "@/lib/access";
 import { mergeLinkedFree } from "@/lib/linked";
 import AnnouncementCard from "@/components/AnnouncementCard";
 import { requireRole } from "@/lib/session";
+import FeaturedCarousel from "@/components/FeaturedCarousel";
+import CxEmpty from "@/components/CxEmpty";
+import MdIcon from "@/components/MdIcon";
 import CxSearch from "@/components/CxSearch";
 import SetsPage, { count, EntryTile, PdfsPage } from "@/components/SetsPage";
 import OpeningCard from "@/components/OpeningCard";
@@ -78,15 +81,20 @@ export default async function CustomerTests({ searchParams }) {
 
   return (
     <>
-      <div className="page-head">
+      <div className="page-head cx-tab-head">
         <div>
           <h1>Hi, <span className="cx-hi">{user.name.split(" ")[0]}</span> 👋</h1>
           <p className="muted">Pick a set and start practising.</p>
         </div>
       </div>
-      <div className="cx-list">
+      <div className="cx-top cx-list">
         {openings.map((o) => <OpeningCard key={o.id} label={o.label} date={o.date} at={o.at} />)}
-        {featured.map((a) => <AnnouncementCard key={a.id} a={a} />)}
+      </div>
+      <div className="cx-sheet cx-list">
+        {featured.length > 0 && (
+          <div className="cx-mob"><FeaturedCarousel items={featured.map((a) => ({ id: a.id, title: a.title, body: a.body, src: a.has_image ? a.image_url || `/img/a/${a.id}` : null }))} /></div>
+        )}
+        {featured.map((a) => <div key={a.id} className="cx-desk"><AnnouncementCard a={a} /></div>)}
         <CxSearch options={cards.map((c) => c.name)}>
           {kinds.map((k) => (
             <EntryTile key={k.kind} href={`/customer?pdfs=${k.kind}`} icon={k.kind === "interview" ? "mic" : "book"} title={k.label} sub={count(k.docs.length, "PDF")} subIcon="doc" data-search-hide />
@@ -96,7 +104,10 @@ export default async function CustomerTests({ searchParams }) {
               sub={c.sets.length > 0 ? count(c.sets.length, "set") : count(c.docs.length, "PDF")} subIcon={c.sets.length > 0 ? "layers" : "doc"} />
           ))}
         </CxSearch>
-        {allTests.length === 0 && pdfs.length === 0 && catPdfs.length === 0 && <div className="card empty">No free sets available yet. Check back soon.</div>}
+        {allTests.length === 0 && pdfs.length === 0 && catPdfs.length === 0 && <>
+          <div className="card empty cx-desk">No free sets available yet. Check back soon.</div>
+          <div className="cx-mob"><CxEmpty icon={<MdIcon name="folder" size={34} />} title="No free sets right now" text="Check Buy Packages for more sets." /></div>
+        </>}
       </div>
     </>
   );

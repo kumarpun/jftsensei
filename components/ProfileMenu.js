@@ -3,9 +3,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import { logout } from "@/app/actions";
-
-const currentTheme = () =>
-  document.documentElement.dataset.theme || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+import { currentTheme, setTheme } from "@/lib/theme";
 
 // Avatar dropdown: change password, dark theme switch, logout.
 export default function ProfileMenu({ user }) {
@@ -18,9 +16,7 @@ export default function ProfileMenu({ user }) {
   }
 
   function toggleTheme() {
-    const next = dark ? "light" : "dark";
-    document.documentElement.dataset.theme = next;
-    document.cookie = `theme=${next}; path=/; max-age=31536000; samesite=lax`;
+    setTheme(dark ? "light" : "dark");
     setDark(!dark);
   }
 

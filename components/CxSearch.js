@@ -7,13 +7,13 @@ import { createPortal } from "react-dom";
 // Filters the server-rendered cards inside it: each card carries data-cat (its category label, matched by the
 // dropdown) and optionally data-find (extra text the search also matches). Elements with data-search-hide
 // (e.g. the PDF tiles) are hidden while a search or filter is active.
-// The controls render into the top bar's #cx-topbar-search slot (components/TopBar.js); inline if it is missing.
+// The controls render into the top bar's #cx-topbar-search slot (components/TopBar.js); inline on phones, where that bar is hidden.
 export default function CxSearch({ options = [], children }) {
   const [q, setQ] = useState("");
   const [sel, setSel] = useState("");
   const listRef = useRef(null);
   const noneRef = useRef(null);
-  const slot = useSyncExternalStore(noop, findSlot, () => null);
+  const slot = useSyncExternalStore(onResize, findSlot, () => null);
 
   useEffect(() => {
     const root = listRef.current;
@@ -59,5 +59,10 @@ export default function CxSearch({ options = [], children }) {
   );
 }
 
-const noop = () => () => {};
-const findSlot = () => document.getElementById("cx-topbar-search");
+const DESKTOP = "(min-width: 960px)"; // same breakpoint as app/customer.css
+const onResize = (cb) => {
+  const mq = matchMedia(DESKTOP);
+  mq.addEventListener("change", cb);
+  return () => mq.removeEventListener("change", cb);
+};
+const findSlot = () => (matchMedia(DESKTOP).matches ? document.getElementById("cx-topbar-search") : null);

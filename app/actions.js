@@ -1201,3 +1201,24 @@ export async function deleteAdminNotification(formData) {
   revalidatePath("/admin/notifications");
   revalidatePath("/", "layout");
 }
+
+// Customer inbox (app/customer/notifications): each call only touches the signed-in customer's own rows.
+export async function markMyNotificationsRead() {
+  const user = await requireRole("customer");
+  await markAllRead("user", user.id);
+  revalidatePath("/", "layout");
+}
+
+export async function deleteMyNotification(id) {
+  const user = await requireRole("customer");
+  // A missing id would mean "delete all" in deleteNotifications.
+  if (!Number.isInteger(id) || id <= 0) throw new Error("Invalid notification.");
+  await deleteNotifications("user", user.id, id);
+  revalidatePath("/", "layout");
+}
+
+export async function clearMyNotifications() {
+  const user = await requireRole("customer");
+  await deleteNotifications("user", user.id);
+  revalidatePath("/", "layout");
+}

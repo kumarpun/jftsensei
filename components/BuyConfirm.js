@@ -8,10 +8,9 @@ import BuyIcon from "@/components/BuyIcon";
 
 // Buy Now button + "Confirm purchase" popup, matching the mobile app (packages_tab.dart _buy).
 // `title` is the card's heading; `note` is the package name when the package spans several categories.
-// On "Yes, buy" the request is created and the WhatsApp payment chat opens: in a new tab on a computer. On phones the
-// app opens over this page (a new tab would be left behind blank), and `onWhatsApp(url)` lets the card show a link to it.
+// On "Yes, buy" the request is created and `onSent(url)` lets the card show a toast and open the WhatsApp payment chat.
 // With `buy` off (admin switch) it is the app's "Request sets" popup instead: no price and no WhatsApp.
-export default function BuyConfirm({ id, category, title, note, days, price, buy, onWhatsApp }) {
+export default function BuyConfirm({ id, category, title, note, days, price, buy, onSent }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -22,27 +21,14 @@ export default function BuyConfirm({ id, category, title, note, days, price, buy
   async function submit() {
     setBusy(true);
     setError("");
-    // Open the tab during the click itself: browsers block window.open after an await.
-    const phone = window.matchMedia("(pointer: coarse)").matches;
-    const tab = buy && !phone ? window.open("", "_blank") : null;
     try {
       const res = await requestPackage({ id, category });
       if (res?.error) throw new Error(res.error);
-      if (res.status === "pending" && res.whatsappUrl) {
-        if (phone) {
-          onWhatsApp(res.whatsappUrl);
-          // The app's own address, so this page stays where it is: https://wa.me/<number>?text= -> whatsapp://send?phone=<number>&text=
-          window.location.href = res.whatsappUrl.replace("?text=", "&text=").replace("https://wa.me/", "whatsapp://send?phone=");
-        } else if (tab) {
-          tab.opener = null;
-          tab.location.href = res.whatsappUrl;
-        } else window.location.href = res.whatsappUrl; // popup blocked: fall back to this tab
-      } else tab?.close();
+      if (res.status === "pending" && res.whatsappUrl) onSent(res.whatsappUrl);
       setOpen(false);
       if (res.status === "active") router.push("/customer/my-packages");
       else router.refresh();
     } catch (e) {
-      tab?.close();
       setError(e?.message || "Something went wrong. Please try again.");
     } finally {
       setBusy(false);

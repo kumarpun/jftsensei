@@ -32,7 +32,26 @@ export default function BuyCard({ heading, find, variants, buy }) {
     setSel(key);
     window.history.replaceState(null, "", `?plan=${key}`);
   };
-  const [chat, setChat] = useState(null); // WhatsApp link after a purchase on a phone; kept here because BuyConfirm goes away once the request is pending
+  // After "Yes, buy": a success toast, then the WhatsApp chat. Kept here because BuyConfirm goes away once the request is pending.
+  const [sent, setSent] = useState(false);
+  const [chat, setChat] = useState(null); // WhatsApp link, for the popup shown when WhatsApp may not have opened
+  function onSent(url) {
+    setSent(true);
+    // Long enough to read the toast, short enough that browsers still count the click and allow the new tab.
+    setTimeout(() => {
+      setSent(false);
+      if (window.matchMedia("(pointer: coarse)").matches) {
+        // Phones: the app's own address, so this page stays where it is (a new tab would be left behind blank).
+        // https://wa.me/<number>?text= -> whatsapp://send?phone=<number>&text=
+        setChat(url);
+        window.location.href = url.replace("?text=", "&text=").replace("https://wa.me/", "whatsapp://send?phone=");
+        return;
+      }
+      const tab = window.open(url, "_blank");
+      if (tab) tab.opener = null;
+      else setChat(url); // new tab blocked
+    }, 1200);
+  }
   const planId = useId();
   // Without prices, plans of the same length are told apart by their names.
   const tile = (x) => (!buy && variants.some((y) => y !== x && planLabel(y) === planLabel(x)) ? x.name : planLabel(x));
@@ -76,11 +95,12 @@ export default function BuyCard({ heading, find, variants, buy }) {
         {/* keyed by plan so an open popup or error never carries over to another plan */}
         <div className="bp-actions" key={v.key}>
           <Link className="bp-btn bp-btn-soft" href={`/customer/packages?sets=${v.key}`}>View sets<BuyIcon name="chevron" size={16} /></Link>
-          {!v.pending && <BuyConfirm id={v.id} category={v.category} title={heading} note={v.note} days={v.days} price={v.price} buy={buy} onWhatsApp={setChat} />}
+          {!v.pending && <BuyConfirm id={v.id} category={v.category} title={heading} note={v.note} days={v.days} price={v.price} buy={buy} onSent={onSent} />}
           {v.pending && v.purchaseId && <CancelRequest id={v.purchaseId} name={v.note || heading} />}
           {v.pending && !v.purchaseId && <button type="button" className="bp-btn bp-btn-soft" disabled>Requested</button>}
         </div>
       </div>
+      {sent && <div className="toast ok" role="status"><span className="toast-icon">✓</span>Request sent. Opening WhatsApp…</div>}
       {chat && (
         <CxDialog title="Request sent" icon={<BuyIcon name="chat" size={24} />} onClose={() => setChat(null)}>
           <p className="bp-dialog-text" style={{ textAlign: "center" }}>Finish the payment on WhatsApp. If it did not open, tap Open WhatsApp.</p>

@@ -650,6 +650,14 @@ function questionOf(formData) {
   return { text, opts, correct };
 }
 
+// Gives a new question the image of the question it was duplicated from (same set).
+async function copyImage(fromId, toId, testId) {
+  const src = await queryOne("SELECT image_url FROM questions WHERE id = ? AND test_id = ? AND has_image = 1", [fromId, testId]);
+  if (!src) throw new Error("the original question or its image no longer exists");
+  await query("INSERT INTO question_images (question_id, mime, data) SELECT ?, mime, data FROM question_images WHERE question_id = ?", [toId, fromId]);
+  await query("UPDATE questions SET has_image = 1, image_url = ? WHERE id = ?", [src.image_url, toId]);
+}
+
 async function insertQuestion(testId, { text, opts, correct }, formData) {
   const res = await query(
     `INSERT INTO questions (test_id, text, option_a, option_b, option_c, option_d, correct_option, marks, video_id, section, feedback, feedback_correct)
@@ -667,16 +675,6 @@ export async function addQuestion(formData) {
   const res = await addFolderQuestion(formData);
   if (res.ok) revalidatePath(`/admin/tests/${testId}`);
   return res;
-}
-
-// Copies a question, with its image, to the end of the same set. Returns { id } of the copy or { error }.
-export async function duplicateQuestion(id, testId) {
-  await requireRole("admin");
-  const q = await queryOne("SELECT * FROM questions WHERE id = ? AND test_id = ?", [Number(id), Number(testId)]);
-  if (!q) return { error: "Question not found." };
-  const newId = await copyQuestion(q, q.test_id);
-  revalidatePath(`/admin/tests/${q.test_id}`);
-  return { id: newId };
 }
 
 // Adds one typed question from the folder menu, to the given set (test_id). An empty folder
@@ -714,6 +712,8 @@ export async function addFolderQuestion(formData) {
   let imageFailed = false;
   try {
     await saveImage(id, formData);
+    const from = Number(formData.get("image_from"));
+    if (from && !(file?.size > 0) && !formData.get("remove_image")) await copyImage(from, id, set.id);
   } catch (e) {
     console.error("[addFolderQuestion] image not saved:", e);
     imageFailed = true;

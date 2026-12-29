@@ -1,28 +1,72 @@
 "use client";
 
-import { useEffect, useRef, useState, useTransition } from "react";
+import { createContext, useEffect, useRef, useState, useTransition } from "react";
 import { addQuestion } from "@/app/actions";
 import AddQuestionsImport from "@/components/AddQuestionsImport";
 import QuestionFields from "@/components/QuestionFields";
 import SetFormLink from "@/components/SetFormLink";
 import SetTabs from "@/components/SetTabs";
 
-// Adds questions to a set one after another, like Google Forms: after a save the form stays open, empty, for the next one.
+// Lets the Duplicate button on each question card fill the add form. { duplicate(q), pending }
+export const DuplicateContext = createContext(null);
+
+const LINK_ICON = (
+  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7L12 5" /><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7L12 19" /></svg>
+);
+
+// The question list (children) with a frozen header holding "+ Add question"; the form opens at the end of the list.
+// Adds questions one after another, like Google Forms: after a save the form stays open, empty, for the next one.
 // An empty set also offers the other ways to add content. This stays mounted when the first question arrives, so the form does not close.
-export default function AddQuestionPanel({ testId, formUrl, sections, count }) {
+export default function AddQuestionPanel({ testId, formUrl, sections, count, children }) {
   const [open, setOpen] = useState(false);
-  const [saved, setSaved] = useState(0);
+  const [fields, setFields] = useState({ key: 0, q: null }); // a new key remounts the fields; q is the question being duplicated, if any
   const [msg, setMsg] = useState(null);
   const [pending, start] = useTransition();
   const form = useRef(null);
+  const dirty = useRef(false); // something was typed since the fields were last filled or emptied
   const focusAfter = useRef(null); // question count before the save; the form is focused once the new card is on the page
+
+  const focusForm = () => {
+    form.current?.querySelector('textarea[name="text"]')?.focus({ preventScroll: true });
+    form.current?.closest(".card").scrollIntoView({ behavior: "smooth", block: "start" });
+  };
+
+  useEffect(() => {
+    if (open && focusAfter.current === null) focusForm();
+  }, [open, fields]);
 
   useEffect(() => {
     if (focusAfter.current === null || count <= focusAfter.current || !form.current) return;
     focusAfter.current = null;
-    form.current.querySelector('textarea[name="text"]')?.focus({ preventScroll: true });
-    form.current.scrollIntoView({ behavior: "smooth", block: "center" });
-  }, [count, saved]);
+    focusForm();
+  }, [count, fields]);
+
+  const fill = (q) => {
+    dirty.current = false;
+    setFields((f) => ({ key: f.key + 1, q }));
+  };
+
+  // Copies a question into the add form; nothing is saved until "Add question" is pressed.
+  const duplicate = (q) => {
+    if (open && dirty.current && !confirm("Replace the unsaved question in the form with this copy?")) return;
+    focusAfter.current = null;
+    setMsg(null);
+    fill(q);
+    setOpen(true);
+  };
+
+  const close = () => {
+    setOpen(false);
+    setMsg(null);
+    fill(null);
+  };
+
+  // The "saved" notice goes away by itself; errors stay until the next save.
+  useEffect(() => {
+    if (!msg || msg.bad) return;
+    const t = setTimeout(() => setMsg(null), 5000);
+    return () => clearTimeout(t);
+  }, [msg]);
 
   // onSubmit instead of a form action: React resets action forms even when the save fails, which would lose the typed question.
   const submit = (e) => {
@@ -43,7 +87,7 @@ export default function AddQuestionPanel({ testId, formUrl, sections, count }) {
       }
       focusAfter.current = count;
       setOpen(true);
-      setSaved((n) => n + 1); // also remounts the fields, empty, for the next question
+      fill(null); // empty fields for the next question
       setMsg(res.imageFailed
         ? { bad: true, text: "Question saved, but its image was not. Add the image by editing the question." }
         : { text: "Question saved. Add the next one, or press Done." });
@@ -51,13 +95,14 @@ export default function AddQuestionPanel({ testId, formUrl, sections, count }) {
   };
 
   const manual = (
-    <form ref={form} onSubmit={submit} className="stack">
+    <form ref={form} onSubmit={submit} onChange={() => { dirty.current = true; }} className="stack">
       <input type="hidden" name="test_id" value={testId} />
-      <QuestionFields key={saved} sections={sections} />
+      {fields.q?.has_image ? <input type="hidden" name="image_from" value={fields.q.id} /> : null}
+      <QuestionFields key={fields.key} q={fields.q} sections={sections} />
       {msg && <div className={msg.bad ? "error" : "notice"} role={msg.bad ? "alert" : "status"}>{msg.text}</div>}
       <div className="row">
         <button className="primary" disabled={pending}>{pending ? "Adding…" : "Add question"}</button>
-        {count > 0 && <button type="button" disabled={pending} onClick={() => { setOpen(false); setMsg(null); }}>Done</button>}
+        {count > 0 && <button type="button" disabled={pending} onClick={close}>{fields.q ? "Cancel" : "Done"}</button>}
       </div>
     </form>
   );
@@ -67,9 +112,10 @@ export default function AddQuestionPanel({ testId, formUrl, sections, count }) {
       <div className="card">
         <SetTabs
           ariaLabel="Add questions another way"
+          initial={formUrl ? "link" : "manual"}
           panels={[
-            { id: "link", label: "Add Google Form link", node: <SetFormLink testId={testId} url={formUrl} /> },
             { id: "manual", label: "Add question manually", node: manual },
+            { id: "link", label: "Add Google Form link", icon: LINK_ICON, node: <SetFormLink testId={testId} url={formUrl} /> },
             { id: "script", label: "Generate from script", node: <AddQuestionsImport testId={testId} kind="script" /> },
             { id: "import", label: "Import from Google Form", node: <AddQuestionsImport testId={testId} kind="form" /> },
           ]}
@@ -77,14 +123,22 @@ export default function AddQuestionPanel({ testId, formUrl, sections, count }) {
       </div>
     );
   }
-  if (!open) return <button type="button" className="primary" onClick={() => setOpen(true)}>+ Add question</button>;
   return (
-    <div className="card">
-      <div className="q-head" style={{ marginBottom: 12 }}>
-        <span className="q-num">{count + 1}</span>
-        <h3 style={{ margin: "4px 0 0" }}>New question</h3>
+    <DuplicateContext value={{ duplicate, pending }}>
+      <div className="set-head">
+        <h2>Questions</h2>
+        <button type="button" className="primary" onClick={() => (open ? focusForm() : setOpen(true))}>+ Add question</button>
       </div>
-      {manual}
-    </div>
+      {children}
+      {open && (
+        <div className="card">
+          <div className="q-head" style={{ marginBottom: 12 }}>
+            <span className="q-num">{count + 1}</span>
+            <h3 style={{ margin: "4px 0 0" }}>{fields.q ? "New question (copy, not saved yet)" : "New question"}</h3>
+          </div>
+          {manual}
+        </div>
+      )}
+    </DuplicateContext>
   );
 }

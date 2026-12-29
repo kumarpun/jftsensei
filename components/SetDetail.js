@@ -30,7 +30,7 @@ export default async function SetDetail({ id, popup = false }) {
         </div>
       )}
 
-      {questions.length > 0 && <h2 style={{ margin: "24px 0 12px" }}>Questions</h2>}
+      <AddQuestionPanel testId={test.id} formUrl={test.form_url} sections={sections} count={questions.length}>
       {questions.map((q, i) => (
         <div className="card" key={q.id} id={`q-${q.id}`}>
           <div className="q-head">
@@ -66,7 +66,7 @@ export default async function SetDetail({ id, popup = false }) {
           </ul>
           <div className="row" style={{ gap: 8 }}>
             <EditQuestionButton sections={sections} q={q} testId={test.id} number={i + 1} />
-            <DuplicateQuestionButton id={q.id} testId={test.id} />
+            <DuplicateQuestionButton q={q} />
             <form action={deleteQuestion}>
               <input type="hidden" name="id" value={q.id} />
               <input type="hidden" name="test_id" value={test.id} />
@@ -75,7 +75,7 @@ export default async function SetDetail({ id, popup = false }) {
           </div>
         </div>
       ))}
-      <AddQuestionPanel testId={test.id} formUrl={test.form_url} sections={sections} count={questions.length} />
+      </AddQuestionPanel>
     </>
   );
 }

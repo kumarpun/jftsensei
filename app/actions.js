@@ -639,12 +639,16 @@ export async function deleteFolder(formData) {
 }
 
 // ---------- admin: questions ----------
-// Validates the posted question fields; returns { error } or the cleaned values.
-function questionOf(formData) {
+// Validates the posted question fields; returns { error } or the cleaned values. The question text may be empty
+// when there is an image or a video. storedImage: the question already has an image (or is a copy of one that does).
+function questionOf(formData, storedImage) {
   const correct = String(formData.get("correct") || "");
   const text = String(formData.get("text") || "").trim();
   const opts = OPTS.map((o) => String(formData.get(`option_${o}`) || "").trim());
-  if (!text) return { error: "Enter the question." };
+  const file = formData.get("image");
+  const newImage = file?.size > 0 && IMG_TYPES.includes(file.type) && file.size <= IMG_MAX;
+  const hasMedia = parseYouTubeId(formData.get("video")) || newImage || (storedImage && !formData.get("remove_image"));
+  if (!text && !hasMedia) return { error: "Enter the question, or add an image or a valid YouTube link." };
   if (!opts[0] || !opts[1]) return { error: "Enter at least two options." };
   if (!OPTS.includes(correct) || !opts[OPTS.indexOf(correct)]) return { error: "Select the correct answer." };
   return { text, opts, correct };
@@ -682,7 +686,7 @@ export async function addQuestion(formData) {
 // Does not revalidate: a re-render would remount the folder menu and close the pop-up between questions. The caller refreshes when it closes.
 export async function addFolderQuestion(formData) {
   await requireRole("admin");
-  const q = questionOf(formData);
+  const q = questionOf(formData, Number(formData.get("image_from")) > 0);
   if (q.error) return q;
   if (q.opts.some((o) => o.length > 500)) return { error: "An option can have at most 500 characters." };
   const file = formData.get("image");
@@ -725,10 +729,9 @@ export async function updateQuestion(formData) {
   await requireRole("admin");
   const id = Number(formData.get("id"));
   const testId = Number(formData.get("test_id"));
-  const correct = String(formData.get("correct") || "");
-  const text = String(formData.get("text") || "").trim();
-  const opts = OPTS.map((o) => String(formData.get(`option_${o}`) || "").trim());
-  if (!text || !opts[0] || !opts[1] || !OPTS.includes(correct) || !opts[OPTS.indexOf(correct)]) return;
+  const stored = await queryOne("SELECT has_image FROM questions WHERE id = ? AND test_id = ?", [id, testId]);
+  const { error, text, opts, correct } = questionOf(formData, stored?.has_image);
+  if (error) return;
   await query(
     `UPDATE questions SET text = ?, option_a = ?, option_b = ?, option_c = ?, option_d = ?,
             correct_option = ?, marks = ?, video_id = ?, section = ?, feedback = ?, feedback_correct = ? WHERE id = ? AND test_id = ?`,

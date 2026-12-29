@@ -97,7 +97,7 @@ export default function TestForm({ action, testId, title, candidate, seconds, qu
         <div className="exam-main">
           {questions.map((q, i) => (
             <div key={q.id} hidden={i !== cur}>
-              <div className="exam-instruction">{q.text}</div>
+              {q.text && <div className="exam-instruction">{q.text}</div>}
               {q.has_image ? (
                 // eslint-disable-next-line @next/next/no-img-element
                 <img className="exam-img" src={q.image_url || `/img/q/${q.id}`} alt={`Illustration for question ${i + 1}`} />

@@ -2,9 +2,13 @@
 
 import { useEffect, useReducer, useRef, useState } from "react";
 import { JFT_SECTIONS } from "@/lib/sections";
+import { parseYouTubeId } from "@/lib/youtube";
 import { deleteSection } from "@/app/actions";
 
 const OPTS = ["A", "B", "C", "D"];
+const BLANK = ["", "", ""]; // options shown for a new question
+const IMG_TYPES = "image/png,image/jpeg,image/webp,image/gif";
+const IMG_MAX = 4 * 1024 * 1024;
 
 // Pasting several lines (e.g. "A. x / B. y ✓ / C. z") fills consecutive option fields; a ✓ marks the correct one.
 function splitOptions(text) {
@@ -36,7 +40,7 @@ function optReducer(st, a) {
       const [nx, ...rest] = st.future;
       return { ...nx, past: [...st.past, snap], future: rest, last: null };
     }
-    case "reset": return { opts: ["", ""], correct: 0, past: [], future: [], last: null };
+    case "reset": return { opts: BLANK, correct: 0, past: [], future: [], last: null };
     default: return st;
   }
 }
@@ -47,6 +51,7 @@ export default function QuestionFields({ q, sections = [] }) {
   const [sections_, setSections] = useState(sections);
   useEffect(() => setSections(sections), [sections]);
   const initial = () => {
+    if (!q) return BLANK;
     const o = OPTS.map((k) => q?.[`option_${k.toLowerCase()}`] ?? "").filter(Boolean);
     while (o.length < 2) o.push("");
     return o;
@@ -57,11 +62,13 @@ export default function QuestionFields({ q, sections = [] }) {
   });
   const anchor = useRef(null);
   const [newImg, setNewImg] = useState(null);
+  const [newImgOk, setNewImgOk] = useState(false); // the picked file is one the server accepts
+  const [video, setVideo] = useState(q?.video_id ? `https://youtu.be/${q.video_id}` : "");
   useEffect(() => () => newImg && URL.revokeObjectURL(newImg), [newImg]);
   // React resets the add form after a successful submit; mirror that for the controlled option state.
   useEffect(() => {
     const form = anchor.current?.closest("form");
-    const reset = () => { dispatch({ type: "reset" }); setNewImg(null); setSection(""); setFb({ incorrect: "", correct: "" }); };
+    const reset = () => { dispatch({ type: "reset" }); setNewImg(null); setNewImgOk(false); setVideo(""); setSection(""); setFb({ incorrect: "", correct: "" }); };
     form?.addEventListener("reset", reset);
     return () => form?.removeEventListener("reset", reset);
   }, []);
@@ -73,6 +80,8 @@ export default function QuestionFields({ q, sections = [] }) {
   const [fbOpen, setFbOpen] = useState(false);
   const [fbTab, setFbTab] = useState("incorrect");
   const [draft, setDraft] = useState(fb);
+  // An image or a video can be the whole question, so the text is then optional (same rule as questionOf on the server).
+  const hasMedia = Boolean(parseYouTubeId(video) || newImgOk || (q?.has_image && (newImg || !removeImage)));
   return (
     <>
       <span ref={anchor} hidden />
@@ -105,19 +114,20 @@ export default function QuestionFields({ q, sections = [] }) {
           </div>
         )}
       </div>
-      <label>Question<textarea name="text" rows={2} required defaultValue={q?.text} /></label>
+      <label>{hasMedia ? "Question (optional)" : "Question"}<textarea name="text" rows={2} required={!hasMedia} defaultValue={q?.text} /></label>
       <div className="two-col">
       <label>YouTube link (optional, for listening)
-        <input name="video" placeholder="https://www.youtube.com/watch?v=..." defaultValue={q?.video_id ? `https://youtu.be/${q.video_id}` : ""} />
+        <input name="video" placeholder="https://www.youtube.com/watch?v=..." value={video} onChange={(e) => setVideo(e.target.value)} />
       </label>
       <label>Image (optional, PNG/JPG/WebP/GIF, max 4 MB)
         <input
           name="image"
           type="file"
-          accept="image/png,image/jpeg,image/webp,image/gif"
+          accept={IMG_TYPES}
           onChange={(e) => {
             const f = e.target.files?.[0];
             setNewImg(f ? URL.createObjectURL(f) : null);
+            setNewImgOk(Boolean(f) && IMG_TYPES.split(",").includes(f.type) && f.size <= IMG_MAX);
           }}
         />
       </label>

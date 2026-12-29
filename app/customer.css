@@ -324,7 +324,7 @@
 :root[data-role="customer"] :is(.sp-head, .sp-own)::after { content: ""; position: absolute; z-index: -1; width: 220px; height: 220px; right: -60px; top: 10px; border-radius: 50%; background: var(--bp-orb); }
 
 /* blue header, then a rounded sheet on top of its lower edge */
-:root[data-role="customer"] .sp-head { display: flex; align-items: center; gap: 8px; min-height: 96px; padding: 12px 18px 36px 10px; border-radius: 28px 28px 0 0; }
+:root[data-role="customer"] .sp-head { overflow: clip; display: flex; align-items: center; gap: 8px; min-height: 96px; padding: 12px 18px 36px 10px; border-radius: 28px 28px 0 0; }
 :root[data-role="customer"] .sp-head > div { flex: 1; min-width: 0; }
 :root[data-role="customer"] .sp-head h1 { font-size: 24px; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 :root[data-role="customer"] .sp-head p { margin: 3px 0 0; font-size: 13px; font-weight: 600; }
@@ -393,7 +393,16 @@
 :root[data-role="customer"] button.sp-back { min-height: 0; padding: 0; border: 0; background: none; box-shadow: none; cursor: pointer; }
 :root[data-role="customer"] .sp-timer { font-size: 17px; font-weight: 800; font-variant-numeric: tabular-nums; }
 :root[data-role="customer"] .sp-timer.low { color: #ff9b9b; }
-:root[data-role="customer"] .sp-frame { flex: 1; display: block; width: 100%; min-height: 0; border: 0; background: #fff; }
+:root[data-role="customer"] .sp-zoom { display: none; }
+:root[data-role="customer"] .sp-frame { flex: 1; min-height: 0; overflow: hidden; background: #fff; }
+:root[data-role="customer"] .sp-frame iframe { display: block; width: 100%; height: 100%; border: 0; }
+@media (min-width: 960px) {
+  :root[data-role="customer"] .sp-zoom { display: flex; align-items: center; flex: none; }
+  :root[data-role="customer"] button.sp-back:disabled { opacity: .4; cursor: default; }
+  :root[data-role="customer"] .sp-zoom > :nth-child(2) { width: 52px; font-size: 15px; font-weight: 700; font-variant-numeric: tabular-nums; }
+  /* another site's page can only be scaled from outside: a smaller frame drawn larger, so the form still fits the width */
+  :root[data-role="customer"] .sp-frame iframe { width: calc(100% / var(--zoom)); height: calc(100% / var(--zoom)); transform: scale(var(--zoom)); transform-origin: 0 0; }
+}
 :root[data-role="customer"] .sp-frame-note { flex: none; margin: 0; padding: 7px 12px; font-size: 12.5px; text-align: center; color: var(--muted); }
 :root[data-role="customer"] .sp-frame-note a { color: var(--primary); font-weight: 700; }
 :root[data-role="customer"] .sp-progress { position: absolute; z-index: 1; top: 0; left: 0; right: 0; height: 3px; background: linear-gradient(90deg, transparent, var(--bp-line), transparent) 0 0 / 50% 100% no-repeat; animation: sp-progress 1.1s linear infinite; }
@@ -404,7 +413,7 @@
 @keyframes sp-spin { to { transform: rotate(1turn); } }
 :root[data-role="customer"] .pdf-scroll { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; touch-action: pan-x pan-y pinch-zoom; -webkit-user-select: none; user-select: none; }
 :root[data-role="customer"] .pdf-scroll:focus-visible { outline: 2px solid var(--bp-line); outline-offset: -2px; }
-:root[data-role="customer"] .pdf-pages { position: relative; }
+:root[data-role="customer"] .pdf-pages { position: relative; margin: 0 auto; }
 :root[data-role="customer"] .pdf-page { background: #fff; }
 :root[data-role="customer"] .pdf-page + .pdf-page { border-top: 1px solid #e3e7ef; }
 :root[data-role="customer"] .pdf-page canvas { display: block; width: 100%; height: 100%; }

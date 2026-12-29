@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { query } from "@/lib/db";
 import { requireRole } from "@/lib/session";
+import { buyEnabled } from "@/lib/settings";
 import { fmtDate } from "@/lib/dates";
 import { formatDuration } from "@/lib/duration";
 import BuyIcon from "@/components/BuyIcon";
@@ -81,7 +82,7 @@ export default async function MyPackages({ searchParams }) {
         {cards.map((c) => <OwnedCard key={c.p.id} {...c} />)}
       </div>
       {cards.length === 0 && (
-        <CxEmpty icon={<BuyIcon name="library" size={34} />} title="No packages yet" text="Packages you buy show up here once approved.">
+        <CxEmpty icon={<BuyIcon name="library" size={34} />} title="No packages yet" text={(await buyEnabled()) ? "Packages you buy show up here once approved." : "Your unlocked packages show up here. Open Packages to request sets."}>
           <Link className="btn primary" href="/customer/packages">Browse packages</Link>
         </CxEmpty>
       )}

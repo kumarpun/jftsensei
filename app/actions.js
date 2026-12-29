@@ -11,7 +11,7 @@ import { parseYouTubeId } from "@/lib/youtube";
 import { parseFormScript } from "@/lib/formScript";
 import { authenticate, registerCustomer, requestPasswordReset, resetPassword, RESET_ERRORS, changePassword, CHANGE_ERRORS, gradeAndSaveAttempt, requestPurchase, cancelPurchase, ensureCategoryPackage } from "@/lib/customer";
 import { fetchGoogleForm } from "@/lib/googleForm";
-import { setSetting } from "@/lib/settings";
+import { buyEnabled, setSetting } from "@/lib/settings";
 import { ensureOpenings } from "@/lib/openings";
 import { del as delBlob } from "@vercel/blob";
 import { ensurePdfs, PDF_FOLDER, PDF_MAX, pdfKinds, isBlobUrl } from "@/lib/pdfs";
@@ -909,10 +909,11 @@ export async function setSetPaid(_prev, formData) {
   return { ok: true, message: "Saved.", at: Date.now() };
 }
 
-// Called from the Buy Now confirmation popup (components/BuyConfirm.js), which opens the WhatsApp link in a
-// new tab itself, so this returns the result instead of redirecting.
+// Called from the Buy Now / Request sets popup (components/BuyConfirm.js), which opens the WhatsApp link in a
+// new tab itself, so this returns the result instead of redirecting. No link is returned while Buy Now is turned off.
 export async function requestPackage({ id, category } = {}) {
   const user = await requireRole("customer");
+  const buy = await buyEnabled();
   // A grouped category card sends the category: one purchase of a category-wide package unlocks all its sets.
   const pkgId = Number(category) > 0 ? await ensureCategoryPackage(Number(category)) : Number(id);
   const res = pkgId ? await requestPurchase(user, pkgId) : { error: "not_found" };
@@ -920,7 +921,7 @@ export async function requestPackage({ id, category } = {}) {
   if (res.created) revalidatePath("/admin/packages");
   revalidatePath("/customer/packages");
   revalidatePath("/customer/my-packages");
-  return { status: res.status, whatsappUrl: res.whatsappUrl ?? null };
+  return { status: res.status, whatsappUrl: (buy && res.whatsappUrl) || null };
 }
 
 // Called from the "Cancel request" popup (components/BuyCard.js).
@@ -1154,10 +1155,29 @@ export async function createForm(formData) {
 }
 
 // Admin switch: whether the mobile app blocks screenshots and screen recording.
-export async function setScreenshotsBlocked(formData) {
+export async function setScreenshotsBlocked(_prev, formData) {
   await requireRole("admin");
-  await setSetting("screenshots_blocked", formData.get("blocked") === "0" ? "0" : "1");
+  const blocked = formData.get("blocked") !== "0";
+  try {
+    await setSetting("screenshots_blocked", blocked ? "1" : "0");
+  } catch {
+    return { ok: false, message: "Not saved. Please try again.", at: Date.now() };
+  }
   revalidatePath("/admin/settings");
+  return { ok: true, message: blocked ? "Screenshots are now blocked." : "Screenshots are now allowed.", at: Date.now() };
+}
+
+// Admin switch: whether the customer website shows prices and Buy Now, or only "Request sets".
+export async function setBuyEnabled(_prev, formData) {
+  await requireRole("admin");
+  const on = formData.get("enabled") !== "0";
+  try {
+    await setSetting("web_buy_enabled", on ? "1" : "0");
+  } catch {
+    return { ok: false, message: "Not saved. Please try again.", at: Date.now() };
+  }
+  revalidatePath("/", "layout"); // the tab bar label lives in the root layout
+  return { ok: true, message: `Prices & Buy Now turned ${on ? "on" : "off"}.`, at: Date.now() };
 }
 
 // Admin: add / delete opening-date notices (title + date, both required). Customers see the upcoming ones with a countdown.

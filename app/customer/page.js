@@ -5,6 +5,7 @@ import { GATED_SQL } from "@/lib/access";
 import { mergeLinkedFree } from "@/lib/linked";
 import AnnouncementCard from "@/components/AnnouncementCard";
 import { requireRole } from "@/lib/session";
+import { buyEnabled } from "@/lib/settings";
 import FeaturedCarousel from "@/components/FeaturedCarousel";
 import CxEmpty from "@/components/CxEmpty";
 import MdIcon from "@/components/MdIcon";
@@ -108,7 +109,7 @@ export default async function CustomerTests({ searchParams }) {
         </CxSearch>
         {allTests.length === 0 && pdfs.length === 0 && catPdfs.length === 0 && <>
           <div className="card empty cx-desk">No free sets available yet. Check back soon.</div>
-          <div className="cx-mob"><CxEmpty icon={<MdIcon name="folder" size={34} />} title="No free sets right now" text="Check Buy Packages for more sets." /></div>
+          <div className="cx-mob"><CxEmpty icon={<MdIcon name="folder" size={34} />} title="No free sets right now" text={`Check ${(await buyEnabled()) ? "Buy Packages" : "Packages"} for more sets.`} /></div>
         </>}
       </div>
     </>

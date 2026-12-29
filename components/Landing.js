@@ -32,7 +32,7 @@ const STEPS = [
 
 const FAQ = [
   ["What can I open right away?", "The free sets, as soon as you create an account. Other sets come in packages, which our team approves first."],
-  ["How do I get more sets?", "Request a package after you log in. WhatsApp opens with your request, and our team helps you from there. The package appears in My packages after we approve it."],
+  ["How do I get more sets?", "Request a package after you log in. Our team reviews your request, and the package appears in My packages after we approve it."],
   ["Can I use it on my phone?", "Yes. The site works in the browser on a phone or a computer. An account can be signed in on one device at a time."],
   ["Are the materials in Nepali?", "Many of them include Nepali explanations, including interview questions with sample answers in Japanese and Nepali."],
   ["Are these official exam questions?", "No. They are our own practice questions. JFT Sensei is an independent study site and cannot guarantee an exam result."],

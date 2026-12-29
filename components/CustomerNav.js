@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
+import BuyIcon from "@/components/BuyIcon";
 import MdIcon from "@/components/MdIcon";
 import { backTo } from "@/lib/back";
 
@@ -13,7 +14,8 @@ const TABS = [
   { href: "/customer/announcements", label: "News", icon: "campaign", on: "campaignOn" },
 ];
 
-export default function CustomerNav() {
+// `buy` is the admin's "Prices & Buy Now" switch: when off, the packages tab is named as in the mobile app.
+export default function CustomerNav({ buy }) {
   const pathname = usePathname();
   const from = useSearchParams().get("from");
   // The exam screen has its own pinned footer (Previous / Next); the tab bar would sit on top of it.
@@ -25,11 +27,12 @@ export default function CustomerNav() {
   return (
     <nav className={`cx-nav ${sub ? "cx-nav-sub" : ""}`} aria-label="Sections">
       {TABS.map((t) => {
+        const plain = !buy && t.icon === "store";
         const active = t.href === "/customer" ? here === "/customer" : here.startsWith(t.href);
         return (
           <Link key={t.href} href={t.href} className={`cx-nav-item ${active ? "active" : ""}`} aria-current={active ? "page" : undefined}>
-            <span className="cx-nav-ico"><MdIcon name={active ? t.on : t.icon} size={22} /></span>
-            <span className="cx-nav-label">{t.label}</span>
+            <span className="cx-nav-ico">{plain ? <BuyIcon name="book" size={22} /> : <MdIcon name={active ? t.on : t.icon} size={22} />}</span>
+            <span className="cx-nav-label">{plain ? "Packages" : t.label}</span>
           </Link>
         );
       })}

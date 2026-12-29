@@ -8,6 +8,7 @@ import TopBar from "@/components/TopBar";
 import CxHeader from "@/components/CxHeader";
 import CustomerNav from "@/components/CustomerNav";
 import { getUser } from "@/lib/session";
+import { buyEnabled } from "@/lib/settings";
 import { unreadCount, listNotifications } from "@/lib/notifications";
 
 const geistSans = Geist({ variable: "--font-geist-sans", subsets: ["latin"] });
@@ -26,6 +27,7 @@ export default async function RootLayout({ children }) {
   const user = await getUser();
   const unread = user ? await (user.role === "admin" ? unreadCount("admin", null) : unreadCount("user", user.id)).catch(() => 0) : 0;
   const recent = user?.role === "admin" ? await listNotifications("admin", null, 8).catch(() => []) : [];
+  const buy = user?.role === "customer" && (await buyEnabled());
   const stored = (await cookies()).get("theme")?.value;
   const side = (await cookies()).get("side")?.value === "min" ? "min" : "full";
   const theme = stored === "dark" ? "dark" : "light"; // light unless the user picked dark
@@ -39,7 +41,7 @@ export default async function RootLayout({ children }) {
               <TopBar user={user} unread={unread} recent={recent.map((n) => ({ id: n.id, kind: n.kind, title: n.title, body: n.body, is_read: !!n.is_read, at: new Date(n.created_at).toISOString() }))} />
               {user.role === "customer" && <CxHeader user={{ name: user.name, email: user.email }} unread={unread} />}
               <main className="container">{children}</main>
-              {user.role === "customer" && <CustomerNav />}
+              {user.role === "customer" && <CustomerNav buy={buy} />}
             </div>
           ) : (
             <main className="container">{children}</main>

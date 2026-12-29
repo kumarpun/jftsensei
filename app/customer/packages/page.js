@@ -4,7 +4,9 @@ import { mergeLinkedFree, subNameMap } from "@/lib/linked";
 import { packagePdfs } from "@/lib/pdfs";
 import { query } from "@/lib/db";
 import { requireRole } from "@/lib/session";
+import { buyEnabled } from "@/lib/settings";
 import BuyCard from "@/components/BuyCard";
+import BuyIcon from "@/components/BuyIcon";
 import CxEmpty from "@/components/CxEmpty";
 import MdIcon from "@/components/MdIcon";
 import CxSearch from "@/components/CxSearch";
@@ -20,6 +22,7 @@ export default async function BuyPackages({ searchParams }) {
   const catName = new Map(catRows.map((r) => [r.id, r.name]));
   const catLink = new Map(catRows.map((r) => [r.id, r]));
   const user = await requireRole("customer");
+  const buy = await buyEnabled(); // off: no prices, and "Request sets" instead of Buy Now
   const [packages, included, titles, mine, pkgCats, pdfs, freeRows] = await Promise.all([
     query("SELECT * FROM packages WHERE is_active = 1 ORDER BY price, id"),
     query(
@@ -176,24 +179,26 @@ export default async function BuyPackages({ searchParams }) {
       ? <PdfsPage docs={v.docs} backHref={here} locked />
       : <SetsPage title={entry.cat} note={v.note} description={v.description} rows={v.rows.map((r) => (r.href ? { ...r, href: withFrom(r.href, here) } : r))} pdfCount={v.docs.length} pdfHref={`${here}&pdfs=1`} backHref={back} />;
   }
-  // The cards only need the number of sets.
-  const forCard = ({ rows, docs, description, ...v }) => ({ ...v, setCount: rows.length });
+  // The cards only need the number of sets. Prices are not even sent to the browser while Buy Now is off.
+  const forCard = ({ rows, docs, description, price, oldPrice, ...v }) => ({ ...v, setCount: rows.length, ...(buy && { price, oldPrice }) });
+  const emptyTitle = buy ? "Nothing to buy right now" : "No packages right now";
+  const ownedText = `Your ${buy ? "purchased" : "active"} packages are under My Packages.`;
   const options = [...new Set(entries.map((e) => e.cat))];
 
   return (
     <>
       <header className="bp-hero">
-        <h1>Choose your package</h1>
+        <h1>{buy ? "Choose your package" : "Explore packages"}</h1>
       </header>
       <div className="cx-sheet">
         <CxSearch options={options}>
-          {entries.map((e) => <BuyCard key={e.key} heading={e.cat} find={e.find} variants={e.variants.map(forCard)} />)}
+          {entries.map((e) => <BuyCard key={e.key} heading={e.cat} find={e.find} variants={e.variants.map(forCard)} buy={buy} />)}
         </CxSearch>
         {entries.length === 0 && (<>
-          <div className="cx-mob"><CxEmpty icon={<MdIcon name="store" size={34} />} title="Nothing to buy right now" text={onSale.length > 0 ? "Your purchased packages are under My Packages." : "New packages will show up here."} /></div>
+          <div className="cx-mob"><CxEmpty icon={buy ? <MdIcon name="store" size={34} /> : <BuyIcon name="book" size={34} />} title={emptyTitle} text={onSale.length > 0 ? ownedText : "New packages will show up here."} /></div>
           <div className="card empty cx-desk">
-            <b>Nothing to buy right now</b>
-            {onSale.length > 0 && <div className="muted">Your purchased packages are under My Packages.</div>}
+            <b>{emptyTitle}</b>
+            {onSale.length > 0 && <div className="muted">{ownedText}</div>}
           </div>
         </>)}
       </div>

@@ -9,6 +9,7 @@ const PATHS = {
   clock: <><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></>,
   chat: <path d="M4 4.5h16v12H9l-5 4z" />,
   lock: <><rect x="5" y="10.5" width="14" height="10" rx="2" /><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3" /></>,
+  unlock: <><rect x="5" y="10.5" width="14" height="10" rx="2" /><path d="M8 10.5V7a4 4 0 0 1 7.8-1.2" /></>,
   folder: <g fill="currentColor" stroke="none">{MD.folderRound.map((d) => <path key={d} d={d} />)}</g>,
   close: <path d="M6 6l12 12M18 6 6 18" />,
   chevron: <path d="m9 5 7 7-7 7" />,

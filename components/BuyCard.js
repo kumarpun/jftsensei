@@ -23,8 +23,9 @@ const perRow = (n) => (n === 4 ? 2 : Math.min(n, 3));
 // One package on the Buy Packages page, designed like the mobile app's card (packages_tab.dart).
 // `variants` are the plans it is sold in (linked categories); a normal package has exactly one. Each variant:
 // { key, id | category, name, note, days, price, oldPrice, setCount, pending, purchaseId }
+// `buy` is the admin's "Prices & Buy Now" switch: when off, variants carry no prices and sets are requested instead.
 // purchaseId is set only when the pending request is a single purchase that can be cancelled.
-export default function BuyCard({ heading, find, variants }) {
+export default function BuyCard({ heading, find, variants, buy }) {
   // The chosen plan is kept in the address, so it is still chosen after coming back from the sets page.
   const [sel, setSel] = useState(useSearchParams().get("plan"));
   const choose = (key) => {
@@ -32,6 +33,8 @@ export default function BuyCard({ heading, find, variants }) {
     window.history.replaceState(null, "", `?plan=${key}`);
   };
   const planId = useId();
+  // Without prices, plans of the same length are told apart by their names.
+  const tile = (x) => (!buy && variants.some((y) => y !== x && planLabel(y) === planLabel(x)) ? x.name : planLabel(x));
   const v = variants.find((x) => x.key === sel) ?? variants[0];
 
   return (
@@ -54,22 +57,25 @@ export default function BuyCard({ heading, find, variants }) {
             <div className="bp-plans" role="group" aria-labelledby={planId} style={{ "--per-row": perRow(variants.length) }}>
               {variants.map((x) => (
                 <button key={x.key} type="button" className="bp-plan" aria-pressed={x === v} onClick={() => choose(x.key)}>
-                  <span>{planLabel(x)}</span>
-                  <b>रु {x.price}</b>
+                  <span>{tile(x)}</span>
+                  {buy && <b>रु {x.price}</b>}
                 </button>
               ))}
             </div>
           </div>
         )}
-        <div className="bp-price">
-          <b>रु {v.price}</b>
-          {v.oldPrice != null && <s>रु {v.oldPrice}</s>}
-          {v.pending && <span className="bp-requested"><BuyIcon name="clock" size={16} />Requested</span>}
-        </div>
+        {buy && (
+          <div className="bp-price">
+            <b>रु {v.price}</b>
+            {v.oldPrice != null && <s>रु {v.oldPrice}</s>}
+            {v.pending && <span className="bp-requested"><BuyIcon name="clock" size={16} />Requested</span>}
+          </div>
+        )}
+        {!buy && v.pending && <p className="bp-dialog-note" role="status"><BuyIcon name="clock" size={16} />Request sent, waiting for approval</p>}
         {/* keyed by plan so an open popup or error never carries over to another plan */}
         <div className="bp-actions" key={v.key}>
           <Link className="bp-btn bp-btn-soft" href={`/customer/packages?sets=${v.key}`}>View sets<BuyIcon name="chevron" size={16} /></Link>
-          {!v.pending && <BuyConfirm id={v.id} category={v.category} title={heading} note={v.note} days={v.days} price={v.price} />}
+          {!v.pending && <BuyConfirm id={v.id} category={v.category} title={heading} note={v.note} days={v.days} price={v.price} buy={buy} />}
           {v.pending && v.purchaseId && <CancelRequest id={v.purchaseId} name={v.note || heading} />}
           {v.pending && !v.purchaseId && <button type="button" className="bp-btn bp-btn-soft" disabled>Requested</button>}
         </div>

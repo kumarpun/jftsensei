@@ -805,10 +805,12 @@ table.compact td > strong + .muted { display: inline; margin-left: 6px; font-siz
 .pdf-cell { display: flex; align-items: flex-start; gap: 10px; }
 .pdf-grip { cursor: grab; color: var(--muted, #8a94a6); font-size: 16px; line-height: 1.4; user-select: none; padding: 0 2px; }
 .pdf-grip:active { cursor: grabbing; }
-tr.pdf-dragging { opacity: .45; }
+.pdf-dragging { opacity: .45; }
 tr.pdf-drop-before > td { box-shadow: inset 0 3px 0 var(--primary, #4f46e5); }
 tr.pdf-drop-after > td { box-shadow: inset 0 -3px 0 var(--primary, #4f46e5); }
-tbody.pdf-saving { opacity: .7; pointer-events: none; }
+.cat-set.pdf-drop-before { box-shadow: 0 -3px 0 var(--primary, #4f46e5); }
+.cat-set.pdf-drop-after { box-shadow: 0 3px 0 var(--primary, #4f46e5); }
+.pdf-saving { opacity: .7; pointer-events: none; }
 
 /* Linked category copies (1/2/3 week packages): one card, a pill per copy */
 .variant-tabs { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 8px; }

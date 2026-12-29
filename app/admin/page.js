@@ -10,6 +10,7 @@ import { toggleSetPaid, togglePdfVisible, deletePdf } from "@/app/actions";
 import { allCategoryPdfs, blobEnabled, fmtSize, PDF_FOLDER } from "@/lib/pdfs";
 import PdfUploadModal from "@/components/PdfUploadModal";
 import PdfEditModal from "@/components/PdfEditModal";
+import PdfRows from "@/components/PdfRows";
 import ConfirmButton from "@/components/ConfirmButton";
 import SetRowMenu from "@/components/SetRowMenu";
 import NoPriceHint from "@/components/NoPriceHint";
@@ -72,7 +73,7 @@ export default async function AdminTests({ searchParams }) {
     </div>
   );
 
-  // A category's PDFs, collapsed like a folder. Rows have no data-set-id, so they stay out of the set drag-and-drop.
+  // A category's PDFs, collapsed like a folder. Rows have no data-set-id, so they stay out of the set drag-and-drop; PdfRows orders them.
   const pdfList = (list, back) => (
     <details className="folder-card">
       <summary>
@@ -82,9 +83,10 @@ export default async function AdminTests({ searchParams }) {
         <span className="muted">{list.length} {list.length === 1 ? "PDF" : "PDFs"}</span>
         <span className="cat-chev" aria-hidden="true">⌄</span>
       </summary>
-      <div className="cat-sets">
+      <PdfRows key={list.map((p) => p.id).join("|")} as="div" className="cat-sets" ids={list.map((p) => p.id)}>
         {list.map((p) => (
           <div className="cat-set" key={p.id}>
+            {list.length > 1 && <span className="pdf-grip" aria-hidden="true" title="Drag to reorder">⠿</span>}
             <div className="grow">
               <a href={`/pdf/${p.id}`} target="_blank" rel="noopener noreferrer"><strong>{p.title}</strong></a>
               <span className="muted">{fmtSize(p.size)}</span>
@@ -100,7 +102,7 @@ export default async function AdminTests({ searchParams }) {
             </form>
           </div>
         ))}
-      </div>
+      </PdfRows>
     </details>
   );
 

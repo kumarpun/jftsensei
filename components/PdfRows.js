@@ -3,9 +3,10 @@
 import { Children, useRef, useState, useTransition } from "react";
 import { reorderPdfs } from "@/app/actions";
 
-// <tbody> whose rows can be dragged by their grip (.pdf-grip) to change the PDF order.
-// `ids` lists the PDF id of each child <tr>, in the same order; the new order is saved with reorderPdfs.
-export default function PdfRows({ ids, children }) {
+// List whose rows can be dragged by their grip (.pdf-grip) to change the PDF order.
+// `ids` lists the PDF id of each child row, in the same order; the new order is saved with reorderPdfs.
+// The list is a <tbody> of <tr>s unless `as` names another element (the category pop-ups use <div>s).
+export default function PdfRows({ as: List = "tbody", className = "", ids, children }) {
   const rows = new Map(Children.toArray(children).map((c, i) => [ids[i], c]));
   const [order, setOrder] = useState(ids);
   const [drag, setDrag] = useState(null);
@@ -15,6 +16,7 @@ export default function PdfRows({ ids, children }) {
 
   const reset = () => { armed.current = false; setDrag(null); setTarget(null); };
   const onStart = (e, id) => {
+    e.stopPropagation(); // in a category pop-up, SortableFolders around this list would cancel the drag
     if (pending || !armed.current) return e.preventDefault();
     setDrag(id);
     e.dataTransfer.effectAllowed = "move";
@@ -38,18 +40,20 @@ export default function PdfRows({ ids, children }) {
     start(() => reorderPdfs(next));
   };
 
+  // Dropping is handled on the list, so letting go in the gap between two rows (where the line shows) counts too.
   return (
-    <tbody className={pending ? "pdf-saving" : undefined}>
+    <List className={`${className}${pending ? " pdf-saving" : ""}`.trim() || undefined} onDragOver={(e) => { if (drag !== null) e.preventDefault(); }} onDrop={onDrop}>
       {order.map((id) => {
         const row = rows.get(id);
         if (!row) return null;
-        const cls = [drag === id && "pdf-dragging", target?.id === id && target.id !== drag && (target.after ? "pdf-drop-after" : "pdf-drop-before")].filter(Boolean).join(" ");
+        const Row = row.type;
+        const cls = [row.props.className, drag === id && "pdf-dragging", target?.id === id && target.id !== drag && (target.after ? "pdf-drop-after" : "pdf-drop-before")].filter(Boolean).join(" ");
         return (
-          <tr key={id} className={cls || undefined} draggable onMouseDown={(e) => { armed.current = !!e.target.closest?.(".pdf-grip"); }} onDragStart={(e) => onStart(e, id)} onDragOver={(e) => onOver(e, id)} onDrop={onDrop} onDragEnd={reset}>
+          <Row key={id} className={cls || undefined} draggable onMouseDown={(e) => { armed.current = !!e.target.closest?.(".pdf-grip"); }} onDragStart={(e) => onStart(e, id)} onDragOver={(e) => onOver(e, id)} onDragEnd={reset}>
             {row.props.children}
-          </tr>
+          </Row>
         );
       })}
-    </tbody>
+    </List>
   );
 }

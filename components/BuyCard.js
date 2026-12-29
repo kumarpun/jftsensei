@@ -34,7 +34,6 @@ export default function BuyCard({ heading, find, variants, buy }) {
   };
   // After "Yes, buy": a success toast, then the WhatsApp chat. Kept here because BuyConfirm goes away once the request is pending.
   const [sent, setSent] = useState(false);
-  const [chat, setChat] = useState(null); // WhatsApp link, for the popup shown when WhatsApp may not have opened
   function onSent(url) {
     setSent(true);
     // Long enough to read the toast, short enough that browsers still count the click and allow the new tab.
@@ -43,13 +42,12 @@ export default function BuyCard({ heading, find, variants, buy }) {
       if (window.matchMedia("(pointer: coarse)").matches) {
         // Phones: the app's own address, so this page stays where it is (a new tab would be left behind blank).
         // https://wa.me/<number>?text= -> whatsapp://send?phone=<number>&text=
-        setChat(url);
         window.location.href = url.replace("?text=", "&text=").replace("https://wa.me/", "whatsapp://send?phone=");
         return;
       }
       const tab = window.open(url, "_blank");
       if (tab) tab.opener = null;
-      else setChat(url); // new tab blocked
+      else window.location.href = url; // new tab blocked: use this one
     }, 1200);
   }
   const planId = useId();
@@ -101,15 +99,6 @@ export default function BuyCard({ heading, find, variants, buy }) {
         </div>
       </div>
       {sent && <div className="toast ok" role="status"><span className="toast-icon">✓</span>Request sent. Opening WhatsApp…</div>}
-      {chat && (
-        <CxDialog title="Request sent" icon={<BuyIcon name="chat" size={24} />} onClose={() => setChat(null)}>
-          <p className="bp-dialog-text" style={{ textAlign: "center" }}>Finish the payment on WhatsApp. If it did not open, tap Open WhatsApp.</p>
-          <div className="bp-actions">
-            <button type="button" className="bp-btn bp-btn-soft" onClick={() => setChat(null)}>Close</button>
-            <a className="bp-btn bp-btn-buy" href={chat}>Open WhatsApp</a>
-          </div>
-        </CxDialog>
-      )}
     </article>
   );
 }

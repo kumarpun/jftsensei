@@ -7,7 +7,7 @@ import { getUser } from "@/lib/session";
 
 export default async function SignupPage() {
   const user = await getUser();
-  if (user) redirect(user.role === "admin" ? "/admin" : "/customer/packages");
+  if (user) redirect(user.role === "admin" ? "/admin" : "/customer");
   return (
     <div className="auth-wrap">
       <div className="card">

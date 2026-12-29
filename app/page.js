@@ -10,6 +10,6 @@ export const metadata = {
 
 export default async function Home() {
   const user = await getUser();
-  if (user) redirect(user.role === "admin" ? "/admin" : "/customer/packages");
+  if (user) redirect(user.role === "admin" ? "/admin" : "/customer");
   return <Landing />;
 }

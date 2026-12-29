@@ -94,7 +94,7 @@ export async function login(_prev, formData) {
   const user = await authenticate(identifier, formData.get("password"));
   if (!user) return { error: "Invalid email or password", identifier };
   await createSession(user);
-  redirect(user.role === "admin" ? "/admin" : "/customer/packages");
+  redirect(user.role === "admin" ? "/admin" : "/customer");
 }
 
 export async function forgotPassword(_prev, formData) {
@@ -121,7 +121,7 @@ export async function changePasswordAction(_prev, formData) {
 
 export async function logout() {
   await destroySession();
-  redirect("/login");
+  redirect("/");
 }
 
 // ---------- customer: sign up ----------
@@ -132,7 +132,7 @@ export async function signup(_prev, formData) {
   const res = await registerCustomer({ name, email, password: formData.get("password") });
   if (res.error) return { ...keep, error: res.error };
   await createSession(res.user);
-  redirect("/customer/packages");
+  redirect("/customer");
 }
 
 // ---------- admin: customers ----------
@@ -909,8 +909,8 @@ export async function setSetPaid(_prev, formData) {
   return { ok: true, message: "Saved.", at: Date.now() };
 }
 
-// Called from the Buy Now / Request sets popup (components/BuyConfirm.js), which opens the WhatsApp link in a
-// new tab itself, so this returns the result instead of redirecting. No link is returned while Buy Now is turned off.
+// Called from the Buy Now / Request sets popup (components/BuyConfirm.js), which opens the WhatsApp link
+// itself, so this returns the result instead of redirecting. No link is returned while Buy Now is turned off.
 export async function requestPackage({ id, category } = {}) {
   const user = await requireRole("customer");
   const buy = await buyEnabled();

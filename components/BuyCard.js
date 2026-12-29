@@ -32,6 +32,7 @@ export default function BuyCard({ heading, find, variants, buy }) {
     setSel(key);
     window.history.replaceState(null, "", `?plan=${key}`);
   };
+  const [chat, setChat] = useState(null); // WhatsApp link after a purchase on a phone; kept here because BuyConfirm goes away once the request is pending
   const planId = useId();
   // Without prices, plans of the same length are told apart by their names.
   const tile = (x) => (!buy && variants.some((y) => y !== x && planLabel(y) === planLabel(x)) ? x.name : planLabel(x));
@@ -75,11 +76,20 @@ export default function BuyCard({ heading, find, variants, buy }) {
         {/* keyed by plan so an open popup or error never carries over to another plan */}
         <div className="bp-actions" key={v.key}>
           <Link className="bp-btn bp-btn-soft" href={`/customer/packages?sets=${v.key}`}>View sets<BuyIcon name="chevron" size={16} /></Link>
-          {!v.pending && <BuyConfirm id={v.id} category={v.category} title={heading} note={v.note} days={v.days} price={v.price} buy={buy} />}
+          {!v.pending && <BuyConfirm id={v.id} category={v.category} title={heading} note={v.note} days={v.days} price={v.price} buy={buy} onWhatsApp={setChat} />}
           {v.pending && v.purchaseId && <CancelRequest id={v.purchaseId} name={v.note || heading} />}
           {v.pending && !v.purchaseId && <button type="button" className="bp-btn bp-btn-soft" disabled>Requested</button>}
         </div>
       </div>
+      {chat && (
+        <CxDialog title="Request sent" icon={<BuyIcon name="chat" size={24} />} onClose={() => setChat(null)}>
+          <p className="bp-dialog-text" style={{ textAlign: "center" }}>Finish the payment on WhatsApp. If it did not open, tap Open WhatsApp.</p>
+          <div className="bp-actions">
+            <button type="button" className="bp-btn bp-btn-soft" onClick={() => setChat(null)}>Close</button>
+            <a className="bp-btn bp-btn-buy" href={chat}>Open WhatsApp</a>
+          </div>
+        </CxDialog>
+      )}
     </article>
   );
 }

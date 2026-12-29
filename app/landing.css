@@ -1,4 +1,4 @@
-/* Public home page. Tokens sit on :root:has(.lp) so the top bar matches, and other signed-out pages keep their own colours. */
+/* Public home page. Tokens sit on :root:has(.lp) so the top bar matches. */
 :root:has(.lp) {
   --bg: #f6f8fd; --surface: #fff; --surface-2: #eaf0fa; --text: #0b1b3f; --muted: #56658a; --border: #dde5f3;
   --primary: #0f2a5c; --primary-hover: #081a3e; --primary-soft: #e3ecfb;

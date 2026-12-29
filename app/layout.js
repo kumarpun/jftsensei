@@ -32,7 +32,7 @@ export default async function RootLayout({ children }) {
   const side = (await cookies()).get("side")?.value === "min" ? "min" : "full";
   const theme = stored === "dark" ? "dark" : "light"; // light unless the user picked dark
   return (
-    <html lang="en" className={`${geistSans.variable} ${geistMono.variable} ${outfit.variable}`} data-theme={theme} data-side={side} data-role={user?.role} suppressHydrationWarning>
+    <html lang="en" className={`${geistSans.variable} ${geistMono.variable} ${outfit.variable}`} data-theme={theme} data-side={side} data-role={user?.role} data-scroll-behavior="smooth" suppressHydrationWarning>
       <body>
         <div className={user ? (user.role === "customer" ? "shell no-side" : "shell") : undefined}>
           {user?.role !== "customer" && <Nav user={user} collapsed={side === "min"} unread={unread} />}

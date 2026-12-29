@@ -7,7 +7,7 @@ import { getUser } from "@/lib/session";
 // Renders only a form; the token is consumed on submit, never on page load (mail scanners prefetch links).
 export default async function ResetPasswordPage({ searchParams }) {
   const user = await getUser();
-  if (user) redirect(user.role === "admin" ? "/admin" : "/customer/packages");
+  if (user) redirect(user.role === "admin" ? "/admin" : "/customer");
   const { token } = await searchParams;
   return (
     <div className="auth-wrap">

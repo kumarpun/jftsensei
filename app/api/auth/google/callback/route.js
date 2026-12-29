@@ -21,5 +21,5 @@ export async function GET(req) {
   const res = await findOrCreateCustomer(profile);
   if (res.error) return go("/login?google=admin");
   await createSession(res.user);
-  return go("/customer/packages");
+  return go("/customer");
 }

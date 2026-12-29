@@ -58,6 +58,12 @@
     --shadow: 0 1px 2px rgb(0 0 0 / 0.4), 0 4px 16px rgb(0 0 0 / 0.3);
   }}
 
+/* Signed-out pages (login, sign up, password reset, legal) use the same blue as the home page. <html> has no data-role there. */
+:root:not([data-role]) { --primary: #0f2a5c; --primary-hover: #081a3e; --primary-soft: #e3ecfb; --fill: #0f2a5c; --fill-hover: #081a3e; }
+:root[data-theme="dark"]:not([data-role]) { --primary: #7fa6ff; --primary-hover: #a3c0ff; --primary-soft: #1b2e5a; --fill: #3d6bea; --fill-hover: #2f5bd6; }
+:root:not([data-role]) :is(button, .btn).primary { background: var(--fill); border-color: var(--fill); }
+:root:not([data-role]) :is(button, .btn).primary:hover { background: var(--fill-hover); border-color: var(--fill-hover); }
+
 * { box-sizing: border-box; }
 html { -webkit-text-size-adjust: 100%; }
 body {

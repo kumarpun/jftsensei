@@ -21,6 +21,7 @@ import ManualSetWizard from "@/components/ManualSetWizard";
 import SubmitButton from "@/components/SubmitButton";
 import DurationFields from "@/components/DurationFields";
 import { formatDuration } from "@/lib/duration";
+import { ensurePassMark } from "@/lib/passmark";
 import { durationLabel } from "@/lib/linked";
 
 export default async function AdminTests({ searchParams }) {
@@ -32,7 +33,8 @@ export default async function AdminTests({ searchParams }) {
   const sections = await getSections();
   const pdfs = await allCategoryPdfs();
   const folderRows = await query("SELECT category_id, name, position FROM folders");
-  const catRows = await query("SELECT id, name, price, original_price, days, duration_seconds, position, sub_name, link_id, link_rank, pdf_position FROM categories");
+  await ensurePassMark();
+  const catRows = await query("SELECT id, name, price, original_price, days, duration_seconds, pass_mark, pass_unit, pass_levels, position, sub_name, link_id, link_rank, pdf_position FROM categories");
   // Categories are identified by id (names may repeat). Sets without a category go in a trailing group with id null.
   const groups = catRows
     .map((c) => ({ id: c.id, name: c.name, cat: c, sets: tests.filter((t) => t.category_id === c.id) }))

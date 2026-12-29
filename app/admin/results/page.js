@@ -1,8 +1,10 @@
 import { query } from "@/lib/db";
+import { ensurePassMark, isPassed, levelOf, PASS_RULES_SQL } from "@/lib/passmark";
 
 export default async function AdminResults() {
+  await ensurePassMark();
   const rows = await query(`
-    SELECT a.id, a.score, a.total, a.submitted_at, u.name, u.username, u.email, t.title
+    SELECT a.id, a.score, a.total, a.submitted_at, u.name, u.username, u.email, t.title, ${PASS_RULES_SQL}
     FROM attempts a JOIN users u ON u.id = a.user_id JOIN tests t ON t.id = a.test_id
     ORDER BY a.id DESC LIMIT 200`);
   return (
@@ -20,12 +22,13 @@ export default async function AdminResults() {
             <tbody>
               {rows.map((r) => {
                 const pct = r.total ? Math.round((r.score / r.total) * 100) : 0;
+                const level = levelOf(r.score, r.total, r);
                 return (
                   <tr key={r.id}>
                     <td data-label="Customer"><strong>{r.name}</strong><div className="muted">{r.username || r.email}</div></td>
                     <td data-label="Test">{r.title}</td>
                     <td data-label="Score">
-                      <span className={`badge ${pct >= 50 ? "ok" : "bad"}`}>{r.score}/{r.total} · {pct}%</span>
+                      <span className={`badge ${isPassed(r.score, r.total, r) ? "ok" : "bad"}`}>{r.score}/{r.total} · {pct}%</span>{level && <> <span className="badge">Level {level}</span></>}
                     </td>
                     <td data-label="Submitted">{new Date(r.submitted_at).toLocaleString()}</td>
                   </tr>

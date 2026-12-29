@@ -1,16 +1,17 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { query, queryOne } from "@/lib/db";
+import { ensurePassMark, isPassed, levelOf, passMarkLabel, PASS_RULES_SQL } from "@/lib/passmark";
 import { requireRole } from "@/lib/session";
 
-const PASS_PERCENT = 50;
 const COLORS = ["#5f8a6f", "#6f9ec2", "#5a3a5e", "#d1a577", "#c2736f"];
 
 export default async function ResultDetail({ params }) {
   const { id } = await params;
   const user = await requireRole("customer");
+  await ensurePassMark();
   const attempt = await queryOne(
-    `SELECT a.*, t.title FROM attempts a JOIN tests t ON t.id = a.test_id
+    `SELECT a.*, t.title, ${PASS_RULES_SQL} FROM attempts a JOIN tests t ON t.id = a.test_id
      WHERE a.id = ? AND a.user_id = ?`,
     [Number(id), user.id]
   );
@@ -24,7 +25,9 @@ export default async function ResultDetail({ params }) {
   const pct = attempt.total ? Math.round((attempt.score / attempt.total) * 100) : 0;
   const correct = answers.filter((a) => a.is_correct).length;
   const skipped = answers.filter((a) => !a.selected).length;
-  const passed = pct >= PASS_PERCENT;
+  const passed = isPassed(attempt.score, attempt.total, attempt);
+  const passMark = passMarkLabel(attempt.total, attempt);
+  const level = levelOf(attempt.score, attempt.total, attempt);
   const bySection = new Map();
   for (const a of answers) {
     const name = a.section || "General";
@@ -47,10 +50,12 @@ export default async function ResultDetail({ params }) {
         <div className="result-score">
           <div className="result-num">{attempt.score} / {attempt.total}</div>
           <div className={`result-status ${passed ? "pass" : "fail"}`}>{passed ? "🎉 PASSED" : "NOT PASSED"}</div>
+          {level && <div className="result-level">Level {level}</div>}
           {attempt.timed_out ? <span className="badge bad" style={{ marginTop: 8 }}>Incomplete · time limit exceeded</span> : null}
         </div>
         <div className="row" style={{ gap: 8, justifyContent: "center", margin: "12px 0" }}>
           <span className="badge">{pct}%</span>
+          {passMark && <span className="badge">Pass mark {passMark}</span>}
           <span className="badge ok">{correct} correct</span>
           <span className="badge bad">{answers.length - correct - skipped} wrong</span>
           <span className="badge">{skipped} not answered</span>

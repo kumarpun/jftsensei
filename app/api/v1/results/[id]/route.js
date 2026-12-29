@@ -1,11 +1,11 @@
 import { query, queryOne } from "@/lib/db";
 import { route, json, fail, questionImage } from "@/lib/api";
-
-const PASS_PERCENT = 50;
+import { ensurePassMark, isPassed, levelOf, PASS_RULES_SQL } from "@/lib/passmark";
 
 export const GET = route(async ({ user, params }) => {
+  await ensurePassMark();
   const attempt = await queryOne(
-    "SELECT a.*, t.title FROM attempts a JOIN tests t ON t.id = a.test_id WHERE a.id = ? AND a.user_id = ?",
+    `SELECT a.*, t.title, ${PASS_RULES_SQL} FROM attempts a JOIN tests t ON t.id = a.test_id WHERE a.id = ? AND a.user_id = ?`,
     [Number(params.id), user.id]
   );
   if (!attempt) return fail(404, "Result not found.", "not_found");
@@ -31,7 +31,8 @@ export const GET = route(async ({ user, params }) => {
       score: attempt.score,
       total: attempt.total,
       percent,
-      passed: percent >= PASS_PERCENT,
+      passed: isPassed(attempt.score, attempt.total, attempt),
+      level: levelOf(attempt.score, attempt.total, attempt),
       timedOut: Boolean(attempt.timed_out),
       submittedAt: attempt.submitted_at,
       correct: rows.filter((r) => r.is_correct).length,

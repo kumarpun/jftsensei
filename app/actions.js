@@ -15,6 +15,7 @@ import { setSetting } from "@/lib/settings";
 import { ensureOpenings } from "@/lib/openings";
 import { del as delBlob } from "@vercel/blob";
 import { ensurePdfs, PDF_FOLDER, PDF_MAX, pdfKinds, isBlobUrl } from "@/lib/pdfs";
+import { ensurePassMark, parsePassRules } from "@/lib/passmark";
 import { notify, markAllRead, markRead, deleteNotifications } from "@/lib/notifications";
 
 const OPTS = ["A", "B", "C", "D"];
@@ -381,11 +382,12 @@ export async function copyTest(formData) {
   return { id }; // the caller opens the copy; a redirect from here would skip the set pop-up
 }
 
-// Copies a category: its price/days/time settings, folders, PDFs, every set (with questions), each set's published state, and the paid packages (set-level and category-level).
+// Copies a category: its price/days/time/pass mark settings, folders, PDFs, every set (with questions), each set's published state, and the paid packages (set-level and category-level).
 export async function copyCategory(formData) {
   await requireRole("admin");
   const srcId = Number(formData.get("category"));
   if (!Number.isInteger(srcId) || srcId <= 0) return;
+  await ensurePassMark();
   const src = await queryOne("SELECT * FROM categories WHERE id = ?", [srcId]);
   if (!src) return;
   const category = src.name;
@@ -396,8 +398,8 @@ export async function copyCategory(formData) {
   if (!src.link_id) await query("UPDATE categories SET link_id = ?, link_rank = 0 WHERE id = ?", [linkId, srcId]);
   const [{ top }] = await query("SELECT COALESCE(MAX(link_rank), 0) AS top FROM categories WHERE link_id = ?", [linkId]);
   const { insertId: newCatId } = await query(
-    "INSERT INTO categories (name, price, original_price, days, duration_seconds, sub_name, link_id, link_rank) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-    [name, src.price ?? null, src.original_price ?? null, src.days ?? null, src.duration_seconds ?? null, src.sub_name ?? null, linkId, Number(top) + 1]
+    "INSERT INTO categories (name, price, original_price, days, duration_seconds, pass_mark, pass_unit, pass_levels, sub_name, link_id, link_rank) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+    [name, src.price ?? null, src.original_price ?? null, src.days ?? null, src.duration_seconds ?? null, src.pass_mark ?? null, src.pass_unit ?? null, src.pass_levels ?? null, src.sub_name ?? null, linkId, Number(top) + 1]
   );
   await query("INSERT IGNORE INTO folders (category_id, name, position) SELECT ?, name, position FROM folders WHERE category_id = ?", [newCatId, srcId]);
   const newIds = new Map();
@@ -847,6 +849,20 @@ export async function setCategoryTime(_prev, formData) {
   revalidatePath("/admin", "layout");
   revalidatePath("/customer", "layout");
   return { ok: true, message: seconds ? "Time limit saved." : "Time limit removed.", at: Date.now() };
+}
+
+// Pass mark (marks or percent) and levels for every set with its own questions in the category; an empty mark means the 50% default.
+export async function setCategoryPassMark(_prev, formData) {
+  await requireRole("admin");
+  const category = Number(formData.get("target"));
+  if (!(category > 0)) return { ok: false, message: "Category missing.", at: Date.now() };
+  const { error, mark, unit, levels } = parsePassRules(formData);
+  if (error) return { ok: false, message: error, at: Date.now() };
+  await ensurePassMark();
+  await query("UPDATE categories SET pass_mark = ?, pass_unit = ?, pass_levels = ? WHERE id = ?", [mark, unit, levels, category]);
+  revalidatePath("/admin", "layout");
+  revalidatePath("/customer", "layout");
+  return { ok: true, message: "Pass mark and levels saved.", at: Date.now() };
 }
 
 async function createSetPackage(t, { days, price, orig }) {

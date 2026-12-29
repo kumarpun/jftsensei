@@ -409,6 +409,9 @@ tbody tr:hover { background: var(--surface-2); }
 .result-status { margin-top: 6px; font-size: .95rem; font-weight: 700; }
 .result-status.pass { color: var(--ok); }
 .result-status.fail { color: var(--danger); }
+.result-level { margin-top: 4px; font-size: 1.15rem; font-weight: 700; }
+.pass-levels { display: grid; gap: 8px; justify-items: start; }
+.pass-level { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)) auto minmax(0, 1fr) auto; gap: 8px; align-items: center; width: 100%; }
 .sec { margin-bottom: 14px; }
 .sec-row { display: flex; justify-content: space-between; font-size: .85rem; margin-bottom: 4px; }
 .sec-track { height: 14px; background: var(--surface-2); border-radius: 999px; overflow: hidden; }

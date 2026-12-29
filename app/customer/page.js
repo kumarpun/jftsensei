@@ -1,6 +1,7 @@
 import { formatDuration } from "@/lib/duration";
 import Link from "next/link";
 import { query } from "@/lib/db";
+import { ensurePassMark, isPassed, PASS_RULES_SQL } from "@/lib/passmark";
 import { GATED_SQL } from "@/lib/access";
 import { mergeLinkedFree } from "@/lib/linked";
 import AnnouncementCard from "@/components/AnnouncementCard";
@@ -16,14 +17,18 @@ export default async function CustomerTests({ searchParams }) {
   const { cat } = await searchParams;
   // Sets sold through an active package (whole category or individually) live under My Packages / Buy Packages; All Tests shows only free ones.
   const order = await setOrder();
+  await ensurePassMark();
   const allTests = await mergeLinkedFree((await query(
     `SELECT t.*, (SELECT COUNT(*) FROM questions q WHERE q.test_id = t.id) AS question_count,
             (SELECT MAX(a.score / a.total) FROM attempts a WHERE a.test_id = t.id AND a.user_id = ? AND a.total > 0) AS best,
+            (SELECT a.score FROM attempts a WHERE a.test_id = t.id AND a.user_id = ? AND a.total > 0 ORDER BY a.score / a.total DESC, a.id DESC LIMIT 1) AS best_score,
+            (SELECT a.total FROM attempts a WHERE a.test_id = t.id AND a.user_id = ? AND a.total > 0 ORDER BY a.score / a.total DESC, a.id DESC LIMIT 1) AS best_total,
+            ${PASS_RULES_SQL},
             0 AS locked
      FROM tests t WHERE t.is_published = 1
        AND NOT ${GATED_SQL}
        ORDER BY t.id`,
-    [user.id]
+    [user.id, user.id, user.id]
   )).sort(order));
   const openings = await upcomingOpenings();
   const pdfs = await visiblePdfs();
@@ -44,7 +49,7 @@ export default async function CustomerTests({ searchParams }) {
         <div className="cx-row-meta">{meta(t)}{t.folder && <> · 📁 {t.folder}</>}</div>
       </div>
       <div className="cx-row-end">
-        {t.best !== null && <span className={`cx-pill ${t.best >= 0.5 ? "ok" : "bad"}`}>Best {pct(t.best)}%</span>}
+        {t.best !== null && <span className={`cx-pill ${isPassed(t.best_score, t.best_total, t) ? "ok" : "bad"}`}>Best {pct(t.best)}%</span>}
         {t.form_url && (
           <a className={`btn sm ${t.question_count > 0 ? "" : "primary"}`} href={t.form_url} target="_blank" rel="noopener noreferrer">Open Google Form ↗</a>
         )}

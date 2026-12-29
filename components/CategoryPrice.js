@@ -1,12 +1,13 @@
 "use client";
 
-import { useActionState, useEffect, useState } from "react";
-import { copyCategory, deleteCategory, renameCategory, setCategoryPrice, setCategoryPublished, setCategoryTime } from "@/app/actions";
+import { startTransition, useActionState, useEffect, useState } from "react";
+import { copyCategory, deleteCategory, renameCategory, setCategoryPassMark, setCategoryPrice, setCategoryPublished, setCategoryTime } from "@/app/actions";
 import ConfirmButton from "@/components/ConfirmButton";
 import DurationFields from "@/components/DurationFields";
+import PassMarkFields from "@/components/PassMarkFields";
 import { formatDuration } from "@/lib/duration";
 
-// Category settings: default price (sets made paid inside it use it) and time limit (every set inside it uses it).
+// Category settings: default price (sets made paid inside it use it) and time limit and pass mark (every set inside it uses them).
 // A 3-dot menu opens a pop-up for each.
 export default function CategoryPrice({ category, name, cat, paidCount, total, publishedCount = 0 }) {
   const allPublished = total > 0 && publishedCount === total;
@@ -20,6 +21,10 @@ export default function CategoryPrice({ category, name, cat, paidCount, total, p
   const [tDismissedAt, setTDismissedAt] = useState(0);
   const [tOpen, setTOpen] = useState(false);
   const [tSeenAt, setTSeenAt] = useState(0);
+  const [pState, pAction, pPending] = useActionState(setCategoryPassMark, null);
+  const [pDismissedAt, setPDismissedAt] = useState(0);
+  const [pOpen, setPOpen] = useState(false);
+  const [pSeenAt, setPSeenAt] = useState(0);
   const [rState, rAction, rPending] = useActionState(renameCategory, null);
   const [rOpen, setROpen] = useState(false);
   const [rSeenAt, setRSeenAt] = useState(0);
@@ -27,6 +32,8 @@ export default function CategoryPrice({ category, name, cat, paidCount, total, p
   const rToast = rState && rState.at !== rDismissedAt ? rState : null;
   const toast = state && state.at !== dismissedAt ? state : null;
   const tToast = tState && tState.at !== tDismissedAt ? tState : null;
+
+  const pToast = pState && pState.at !== pDismissedAt ? pState : null;
 
   // Close a pop-up once its save succeeds (adjust state during render, not in an effect).
   if (state && state.at !== seenAt) {
@@ -40,6 +47,10 @@ export default function CategoryPrice({ category, name, cat, paidCount, total, p
   if (tState && tState.at !== tSeenAt) {
     setTSeenAt(tState.at);
     if (tState.ok) setTOpen(false);
+  }
+  if (pState && pState.at !== pSeenAt) {
+    setPSeenAt(pState.at);
+    if (pState.ok) setPOpen(false);
   }
 
   useEffect(() => {
@@ -55,22 +66,29 @@ export default function CategoryPrice({ category, name, cat, paidCount, total, p
   }, [tState]);
 
   useEffect(() => {
+    if (!pState) return;
+    const t = setTimeout(() => setPDismissedAt(pState.at), 3500);
+    return () => clearTimeout(t);
+  }, [pState]);
+
+  useEffect(() => {
     if (!rState) return;
     const t = setTimeout(() => setRDismissedAt(rState.at), 3500);
     return () => clearTimeout(t);
   }, [rState]);
 
   useEffect(() => {
-    if (!open && !tOpen && !rOpen) return;
+    if (!open && !tOpen && !pOpen && !rOpen) return;
     const onKey = (e) => {
       if (e.key !== "Escape") return;
       setOpen(false);
       setTOpen(false);
+      setPOpen(false);
       setROpen(false);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [open, tOpen, rOpen]);
+  }, [open, tOpen, pOpen, rOpen]);
 
   const priced = cat?.price !== null && cat?.price !== undefined;
   const limit = Number(cat?.duration_seconds) || 0;
@@ -80,12 +98,14 @@ export default function CategoryPrice({ category, name, cat, paidCount, total, p
         {priced ? `Price ${Number(cat.price)} · ${cat.days}d · ${paidCount}/${total} sets paid` : "No price set"}
       </span>
       {limit > 0 && <span className="badge">{formatDuration(limit)}</span>}
+      {cat?.pass_mark > 0 && <span className="badge">Pass mark {cat.pass_mark}{cat.pass_unit === "percent" ? "%" : ""}</span>}
+      {cat?.pass_levels && <span className="badge">Levels {JSON.parse(cat.pass_levels).map((l) => l.name).join(", ")}</span>}
       {total > 0 && (
         <span className={`badge ${allPublished ? "ok" : ""}`}>
           {allPublished ? "Published" : publishedCount === 0 ? "Draft" : `${publishedCount}/${total} published`}
         </span>
       )}
-      <button type="button" className="setmenu-btn" aria-haspopup="menu" aria-expanded={menu} aria-label="Category options" onClick={(e) => { setUp(window.innerHeight - e.currentTarget.getBoundingClientRect().bottom < 300); setMenu((m) => !m); }}>⋮</button>
+      <button type="button" className="setmenu-btn" aria-haspopup="menu" aria-expanded={menu} aria-label="Category options" onClick={(e) => { setUp(window.innerHeight - e.currentTarget.getBoundingClientRect().bottom < 340); setMenu((m) => !m); }}>⋮</button>
       {menu && (
         <>
           <div className="setmenu-shade" onClick={() => setMenu(false)} />
@@ -93,6 +113,7 @@ export default function CategoryPrice({ category, name, cat, paidCount, total, p
             <button type="button" role="menuitem" onClick={() => { setMenu(false); setROpen(true); }}><span className="mi">✎</span>Rename / sub name</button>
             <button type="button" role="menuitem" onClick={() => { setMenu(false); setOpen(true); }}><span className="mi">₹</span>Price / days</button>
             <button type="button" role="menuitem" onClick={() => { setMenu(false); setTOpen(true); }}><span className="mi">⏱</span>Set time limit</button>
+            <button type="button" role="menuitem" onClick={() => { setMenu(false); setPOpen(true); }}><span className="mi">✓</span>Pass mark / levels</button>
             {total > 0 && (
               <form action={setCategoryPublished} onSubmit={() => setMenu(false)}>
                 <input type="hidden" name="category" value={category} />
@@ -155,6 +176,20 @@ export default function CategoryPrice({ category, name, cat, paidCount, total, p
           </div>
         </form>
       </div>
+      <div className="modal-backdrop edit-backdrop" hidden={!pOpen} onMouseDown={(e) => e.target === e.currentTarget && setPOpen(false)}>
+        {/* Submitted by hand: a form action would reset the typed values when the save is refused. */}
+        <form onSubmit={(e) => { e.preventDefault(); const data = new FormData(e.currentTarget); startTransition(() => pAction(data)); }} className="wizard" role="dialog" aria-modal="true" aria-label="Category pass mark">
+          <div className="wizard-head">
+            <h2>Pass mark · {name}</h2>
+            <button type="button" className="sm" onClick={() => setPOpen(false)} aria-label="Close">✕</button>
+          </div>
+          <input type="hidden" name="target" value={category} />
+          {pOpen && <PassMarkFields cat={cat} />}
+          <div className="wizard-actions">
+            <button className="primary" disabled={pPending}>{pPending ? "Saving…" : "Save"}</button>
+          </div>
+        </form>
+      </div>
       <div className="modal-backdrop edit-backdrop" hidden={!rOpen} onMouseDown={(e) => e.target === e.currentTarget && setROpen(false)}>
         <form action={rAction} className="wizard" role="dialog" aria-modal="true" aria-label="Rename category">
           <div className="wizard-head">
@@ -191,6 +226,12 @@ export default function CategoryPrice({ category, name, cat, paidCount, total, p
         <div className={`toast ${tToast.ok ? "ok" : "bad"}`} role="status" aria-live="polite">
           <span className="toast-icon">{tToast.ok ? "✓" : "!"}</span>
           {tToast.message}
+        </div>
+      )}
+      {pToast && (
+        <div className={`toast ${pToast.ok ? "ok" : "bad"}`} role="status" aria-live="polite">
+          <span className="toast-icon">{pToast.ok ? "✓" : "!"}</span>
+          {pToast.message}
         </div>
       )}
       {toast && (

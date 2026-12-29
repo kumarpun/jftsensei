@@ -179,7 +179,7 @@ const [fbc] = await conn.query(
 if (fbc.length === 0) await conn.query("ALTER TABLE questions ADD COLUMN feedback_correct TEXT NULL");
 
 // Category-level default price: sets made paid inside a category use it.
-for (const [col, ddl] of [["price", "DECIMAL(10,2) NULL"], ["original_price", "DECIMAL(10,2) NULL"], ["days", "INT NULL"], ["duration_seconds", "INT NULL"], ["position", "INT NOT NULL DEFAULT 0"], ["sub_name", "VARCHAR(100) NULL"], ["link_id", "VARCHAR(36) NULL"], ["link_rank", "INT NOT NULL DEFAULT 0"]]) {
+for (const [col, ddl] of [["price", "DECIMAL(10,2) NULL"], ["original_price", "DECIMAL(10,2) NULL"], ["days", "INT NULL"], ["duration_seconds", "INT NULL"], ["pass_mark", "INT NULL"], ["pass_unit", "VARCHAR(10) NULL"], ["pass_levels", "TEXT NULL"], ["position", "INT NOT NULL DEFAULT 0"], ["sub_name", "VARCHAR(100) NULL"], ["link_id", "VARCHAR(36) NULL"], ["link_rank", "INT NOT NULL DEFAULT 0"]]) {
   const [has] = await conn.query(
     "SELECT 1 FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = 'categories' AND column_name = ?", [col]
   );

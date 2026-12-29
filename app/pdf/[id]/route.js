@@ -6,7 +6,8 @@ import { hasCategoryPdfAccess } from "@/lib/access";
 // Sends Blob-stored PDFs on to their Blob URL; streams older DB-stored ones inline. Customers only get visible ones; admins can open any.
 // A category's PDF needs access to that category, and its Blob file is streamed through here: the Blob URL is public,
 // so redirecting to it would hand out a link that works for anyone.
-export async function GET(_req, { params }) {
+// ?stream=1 (the PDF page on the site) always streams: its reader cannot follow the redirect to another domain.
+export async function GET(req, { params }) {
   const user = await getUser();
   if (!user) return new Response("Unauthorized", { status: 401 });
   const { id } = await params;
@@ -17,7 +18,7 @@ export async function GET(_req, { params }) {
   );
   if (pdf?.category_id && user.role !== "admin" && !(await hasCategoryPdfAccess(user.id, pdf.category_id))) return new Response("Forbidden", { status: 403 });
   let body = pdf?.data;
-  if (pdf?.blob_url && pdf.category_id) {
+  if (pdf?.blob_url && (pdf.category_id || new URL(req.url).searchParams.has("stream"))) {
     const file = await fetch(pdf.blob_url, { cache: "no-store" });
     if (!file.ok) return new Response("Could not load the PDF", { status: 502 });
     body = file.body;

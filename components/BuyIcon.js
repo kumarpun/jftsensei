@@ -14,6 +14,8 @@ const PATHS = {
   chevron: <path d="m9 5 7 7-7 7" />,
   down: <path d="m5 9 7 7 7-7" />,
   back: <path d="M20 12H4M11 5l-7 7 7 7" />,
+  reload: <path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3L20 9.4M20 4v5.4h-5.4" />,
+  cloudOff: <path d="M3 3l18 18M8 7.2A6 6 0 0 1 17.6 10 4.3 4.3 0 0 1 21 16.6M17.5 18.5H7A4.5 4.5 0 0 1 5.6 9.7" />,
   open: <><path d="M14 4h6v6M20 4l-9 9" /><path d="M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5" /></>,
   doc: <><path d="M14 3H7a1.5 1.5 0 0 0-1.5 1.5v15A1.5 1.5 0 0 0 7 21h10a1.5 1.5 0 0 0 1.5-1.5V7.5z" /><path d="M14 3v4.5h4.5M9 13h6M9 16.5h6" /></>,
   clipboard: <><rect x="5" y="4.5" width="14" height="16.5" rx="2" /><path d="M9 3h6v3.5H9zM9 11.5h6M9 15.5h4" /></>,

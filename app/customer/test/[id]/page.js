@@ -1,14 +1,14 @@
-import { formatDuration } from "@/lib/duration";
-import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { query, queryOne } from "@/lib/db";
 import { requireRole } from "@/lib/session";
 import { hasTestAccess } from "@/lib/access";
 import { submitTest } from "@/app/actions";
+import { backTo } from "@/lib/back";
 import TestForm from "@/components/TestForm";
 
-export default async function TakeTest({ params }) {
+export default async function TakeTest({ params, searchParams }) {
   const { id } = await params;
+  const { from } = await searchParams;
   const user = await requireRole("customer");
   const test = await queryOne("SELECT * FROM tests WHERE id = ? AND is_published = 1", [Number(id)]);
   if (!test) notFound();
@@ -19,15 +19,5 @@ export default async function TakeTest({ params }) {
   );
   if (questions.length === 0) notFound();
 
-  return (
-    <>
-      <Link href="/customer" className="back">← Back to free sets</Link>
-      <div className="page-head">
-        <div>
-          <p className="muted">{questions.length} questions{test.duration_seconds > 0 ? ` · ${formatDuration(test.duration_seconds)}` : ""}</p>
-        </div>
-      </div>
-      <TestForm action={submitTest} testId={test.id} title={test.title} candidate={user.name} seconds={test.duration_seconds} questions={questions} />
-    </>
-  );
+  return <TestForm action={submitTest} testId={test.id} title={test.title} candidate={user.name} seconds={test.duration_seconds} questions={questions} backHref={backTo(from)} />;
 }

@@ -4,7 +4,7 @@ import { query, queryOne } from "@/lib/db";
 import { ensurePassMark, isPassed, levelOf, passMarkLabel, PASS_RULES_SQL } from "@/lib/passmark";
 import { requireRole } from "@/lib/session";
 
-const COLORS = ["#5f8a6f", "#6f9ec2", "#5a3a5e", "#d1a577", "#c2736f"];
+const COLORS = ["var(--primary)", "#4f7fd8", "var(--primary-hover)", "#7fa8f0", "#2f4f9e"];
 
 export default async function ResultDetail({ params }) {
   const { id } = await params;
@@ -94,7 +94,6 @@ export default async function ResultDetail({ params }) {
               const cls = o === a.correct_option ? "correct" : o === a.selected ? "wrong" : "";
               return (
                 <div key={o} className={`option ${cls}`}>
-                  <span className="letter">{o}</span>
                   {a[`option_${o.toLowerCase()}`]}
                   <span className="tag">
                     {o === a.correct_option ? (o === a.selected ? "Your answer ✓" : "Correct answer") : o === a.selected ? "Your answer" : ""}

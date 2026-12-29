@@ -31,7 +31,7 @@ export default function CxHeader({ user, unread }) {
     return (
       <header className="cx-head cx-head-back">
         <Link className="cx-head-btn" href={back} aria-label="Back"><BuyIcon name="back" size={24} /></Link>
-        <h1>{review ? "Result" : TITLES[pathname] || "JFT Sensei"}</h1>
+        <h1>{review ? "My results" : TITLES[pathname] || "JFT Sensei"}</h1>
       </header>
     );
   }

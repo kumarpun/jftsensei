@@ -12,6 +12,7 @@ import CxSearch from "@/components/CxSearch";
 import SetsPage, { count, EntryTile, PdfsPage } from "@/components/SetsPage";
 import OpeningCard from "@/components/OpeningCard";
 import { upcomingOpenings } from "@/lib/openings";
+import { withFrom } from "@/lib/back";
 import { categoryRank, setOrder } from "@/lib/categories";
 import { visiblePdfs, freeCategoryPdfs, PDF_KINDS, pdfKinds } from "@/lib/pdfs";
 
@@ -46,6 +47,8 @@ export default async function CustomerTests({ searchParams }) {
   // A set opens its test; one with only a Google Form opens the form (a set with both offers both).
   const row = (t) => {
     const form = t.form_url && !(t.question_count > 0);
+    const from = `/customer?cat=${t.category ? t.category_id : "general"}`;
+    const formHref = t.form_url ? withFrom(`/customer/form/${t.id}`, from) : null;
     return {
       id: t.id,
       title: t.title,
@@ -53,10 +56,9 @@ export default async function CustomerTests({ searchParams }) {
       form,
       meta: meta(t),
       badge: t.best !== null && <span className={`cx-pill ${isPassed(t.best_score, t.best_total, t) ? "ok" : "bad"}`}>Best {pct(t.best)}%</span>,
-      href: form ? t.form_url : t.question_count > 0 ? `/customer/test/${t.id}` : null,
-      external: form,
-      formHref: form ? null : t.form_url,
-      end: form ? "open" : t.question_count > 0 ? "chevron" : "soon",
+      href: form ? formHref : t.question_count > 0 ? withFrom(`/customer/test/${t.id}`, from) : null,
+      formHref: form ? null : formHref,
+      end: form || t.question_count > 0 ? "chevron" : "soon",
     };
   };
   const none = allTests.filter((t) => !t.category);
@@ -73,11 +75,11 @@ export default async function CustomerTests({ searchParams }) {
   if (card) {
     const here = `/customer?cat=${card.key}`;
     return pdfView && card.docs.length > 0
-      ? <PdfsPage docs={card.docs} backHref={here} />
+      ? <PdfsPage docs={card.docs} here={`${here}&pdfs=1`} backHref={here} />
       : <SetsPage title={card.name} rows={card.sets.map(row)} pdfCount={card.docs.length} pdfHref={`${here}&pdfs=1`} backHref="/customer" />;
   }
   const pdfKind = kinds.find((k) => k.kind === pdfView);
-  if (pdfKind) return <PdfsPage title={pdfKind.label} docs={pdfKind.docs} backHref="/customer" />;
+  if (pdfKind) return <PdfsPage title={pdfKind.label} docs={pdfKind.docs} here={`/customer?pdfs=${pdfKind.kind}`} backHref="/customer" />;
 
   return (
     <>

@@ -1,16 +1,12 @@
 import Link from "next/link";
 import BuyIcon from "@/components/BuyIcon";
+import { withFrom } from "@/lib/back";
 
 export const count = (n, one) => `${n} ${n === 1 ? one : `${one}s`}`;
 
-// Opens in the app (Link) or, for Google Forms and PDFs, in a new tab.
-function Go({ href, external, ...rest }) {
-  return external ? <a href={href} target="_blank" rel="noopener noreferrer" {...rest} /> : <Link href={href} {...rest} />;
-}
-
 // Outlined tile with a round icon, title, small line and chevron (the mobile app's EntryTile).
 // Without an href it is locked: it shows a lock and cannot be opened.
-export function EntryTile({ href, external, icon, title, sub, subIcon, ...rest }) {
+export function EntryTile({ href, icon, title, sub, subIcon, ...rest }) {
   const inner = (
     <>
       <span className="sp-circle"><BuyIcon name={icon} size={26} /></span>
@@ -22,14 +18,15 @@ export function EntryTile({ href, external, icon, title, sub, subIcon, ...rest }
     </>
   );
   return href
-    ? <Go className="sp-tile" href={href} external={external} {...rest}>{inner}</Go>
+    ? <Link className="sp-tile" href={href} {...rest}>{inner}</Link>
     : <div className="sp-tile" {...rest}>{inner}</div>;
 }
 
-// Blue header with a back arrow over a rounded sheet, shared by the sets and PDF pages.
-function TopPage({ title, note, side, backHref, children }) {
+// Blue header with a back arrow over a rounded sheet, shared by the sets, PDF and form pages.
+// `view`: the sheet fills the rest of the screen and holds a PDF or form. `tools`: extra controls in the header.
+export function TopPage({ title, note, side, tools, backHref, view, children }) {
   return (
-    <section className="sp">
+    <section className={view ? "sp sp-view" : "sp"}>
       <header className="sp-head">
         <Link className="sp-back" href={backHref} aria-label="Back"><BuyIcon name="back" size={24} /></Link>
         <div>
@@ -37,28 +34,28 @@ function TopPage({ title, note, side, backHref, children }) {
           {note && <p>{note}</p>}
         </div>
         {side && <span className="sp-count"><BuyIcon name="layers" size={18} />{side}</span>}
+        {tools}
       </header>
       <div className="sp-body">{children}</div>
     </section>
   );
 }
 
-// PDFs on their own page. `locked` lists them without a link (packages not bought yet).
-export function PdfsPage({ title = "Learning Material", docs, backHref, locked = false }) {
+// PDFs on their own page (`here` is its address). `locked` lists them without a link (packages not bought yet).
+export function PdfsPage({ title = "Learning Material", docs, here, backHref, locked = false }) {
   return (
     <TopPage title={title} backHref={backHref}>
       <div className="sp-tiles">
-        {docs.map((d) => <EntryTile key={d.id} href={locked ? undefined : `/pdf/${d.id}`} external icon="doc" title={d.title} sub="PDF" subIcon="doc" />)}
+        {docs.map((d) => <EntryTile key={d.id} href={locked ? undefined : withFrom(`/customer/pdf/${d.id}`, here)} icon="doc" title={d.title} sub="PDF" subIcon="doc" />)}
       </div>
     </TopPage>
   );
 }
 
 // Full page listing the sets of one category or package, as in the mobile app (sets_page.dart).
-// rows: { id, title, folder, form, meta, strong, badge, href, external, formHref, end }
+// rows: { id, title, folder, form, meta, strong, badge, href, formHref, end }
 //   form: Google Form set (listed after the exams)   href: missing = not tappable
-//   formHref: extra Google Form of a set that also has questions   end: "open" | "chevron" | "lock" | "free" | "soon"
-// Never pass a form link for a set the customer has not unlocked: it would be readable in the page source.
+//   formHref: extra Google Form of a set that also has questions   end: "chevron" | "lock" | "free" | "soon"
 export default function SetsPage({ title, note, description, rows, pdfCount = 0, pdfHref, backHref }) {
   return (
     <TopPage title={title} note={note} side={rows.length > 0 && count(rows.length, "set")} backHref={backHref}>
@@ -100,8 +97,8 @@ function Row({ r }) {
   );
   return (
     <div className="sp-row">
-      {r.href ? <Go className="sp-row-main" href={r.href} external={r.external}>{inner}</Go> : <div className="sp-row-main">{inner}</div>}
-      {r.formHref && <a className="btn sm" href={r.formHref} target="_blank" rel="noopener noreferrer">Google Form ↗</a>}
+      {r.href ? <Link className="sp-row-main" href={r.href}>{inner}</Link> : <div className="sp-row-main">{inner}</div>}
+      {r.formHref && <Link className="btn sm" href={r.formHref}>Google Form</Link>}
     </div>
   );
 }

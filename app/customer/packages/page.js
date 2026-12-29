@@ -8,6 +8,7 @@ import BuyCard from "@/components/BuyCard";
 import CxEmpty from "@/components/CxEmpty";
 import MdIcon from "@/components/MdIcon";
 import CxSearch from "@/components/CxSearch";
+import { withFrom } from "@/lib/back";
 import SetsPage, { count, PdfsPage } from "@/components/SetsPage";
 import { categoryRank, setOrder } from "@/lib/categories";
 
@@ -173,7 +174,7 @@ export default async function BuyPackages({ searchParams }) {
     const back = entry.variants.length > 1 ? `/customer/packages?plan=${v.key}` : "/customer/packages";
     return pdfView && v.docs.length > 0
       ? <PdfsPage docs={v.docs} backHref={here} locked />
-      : <SetsPage title={entry.cat} note={v.note} description={v.description} rows={v.rows} pdfCount={v.docs.length} pdfHref={`${here}&pdfs=1`} backHref={back} />;
+      : <SetsPage title={entry.cat} note={v.note} description={v.description} rows={v.rows.map((r) => (r.href ? { ...r, href: withFrom(r.href, here) } : r))} pdfCount={v.docs.length} pdfHref={`${here}&pdfs=1`} backHref={back} />;
   }
   // The cards only need the number of sets.
   const forCard = ({ rows, docs, description, ...v }) => ({ ...v, setCount: rows.length });

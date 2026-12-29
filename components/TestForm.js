@@ -1,11 +1,17 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
+import BuyIcon from "@/components/BuyIcon";
 
 const SECTION_SIZE = 12;
 
-export default function TestForm({ action, testId, title, candidate, seconds, questions }) {
+export default function TestForm({ action, testId, title, candidate, seconds, questions, backHref }) {
+  const router = useRouter();
   const formRef = useRef(null);
+  const navRef = useRef(null);
+  const mainRef = useRef(null);
+  const confirmed = useRef(false);
   const timeUp = useRef(false);
   const submitLock = useRef(false);
   const [left, setLeft] = useState(seconds);
@@ -14,6 +20,7 @@ export default function TestForm({ action, testId, title, candidate, seconds, qu
   const [submitting, setSubmitting] = useState(false);
   const [timedOut, setTimedOut] = useState(false);
   const [showTimeUp, setShowTimeUp] = useState(false);
+  const [ask, setAsk] = useState(null); // open question: "finish" | "leave"
 
   useEffect(() => {
     if (!(seconds > 0)) return;
@@ -26,10 +33,19 @@ export default function TestForm({ action, testId, title, candidate, seconds, qu
         timeUp.current = true;
         setTimedOut(true);
         setShowTimeUp(true);
+        setAsk(null); // it would cover the time-up message
       }
     }, 500);
     return () => clearInterval(t);
   }, [seconds]);
+
+  // A new question starts at its top, with its number in the middle of the strip.
+  useEffect(() => {
+    mainRef.current.scrollTop = 0;
+    const nav = navRef.current;
+    const num = nav.children[cur];
+    nav.scrollTo({ top: num.offsetTop - (nav.clientHeight - num.offsetHeight) / 2, behavior: "smooth" });
+  }, [cur]);
 
   const count = Object.keys(answered).length;
   const s = Math.max(0, left);
@@ -45,9 +61,9 @@ export default function TestForm({ action, testId, title, candidate, seconds, qu
   function onSubmit(e) {
     // Ref guard: blocks double click / Enter before state re-render disables buttons.
     if (submitLock.current) return e.preventDefault();
-    if (!timeUp.current && count < questions.length) {
-      const ok = confirm(`You have ${questions.length - count} unanswered question(s). Submit anyway?`);
-      if (!ok) return e.preventDefault();
+    if (!timeUp.current && !confirmed.current && count < questions.length) {
+      e.preventDefault();
+      return setAsk("finish");
     }
     submitLock.current = true;
     setSubmitting(true);
@@ -60,9 +76,10 @@ export default function TestForm({ action, testId, title, candidate, seconds, qu
 
       <div className="exam-head">
         <div className="exam-top">
+          <button type="button" className="exam-exit" aria-label="Exit test" title="Exit test" onClick={() => setAsk("leave")}><BuyIcon name="back" size={24} /></button>
           <div className="exam-where">
             <div><b>Question:</b> {cur + 1}</div>
-            {questions[cur].section && <div><b>Section:</b> {questions[cur].section}</div>}
+            {questions[cur].section && <div className="exam-section"><b>Section:</b> {questions[cur].section}</div>}
           </div>
           {seconds > 0 && <div className={`exam-clock ${s <= 60 ? "low" : ""}`}>
             <span className="exam-clock-icon" aria-hidden="true">◷</span>
@@ -80,12 +97,13 @@ export default function TestForm({ action, testId, title, candidate, seconds, qu
       </div>
 
       <div className="exam-body">
-        <nav className="exam-nav" aria-label="Questions">
+        <nav className="exam-nav" ref={navRef} aria-label="Questions">
           {questions.map((q, i) => (
             <button
               type="button"
               key={q.id}
-              className={`exam-num ${i === cur ? "current" : answered[q.id] ? "done" : ""}`}
+              className={`exam-num ${i === cur ? "current" : ""} ${answered[q.id] ? "done" : ""}`}
+              aria-label={`Question ${i + 1}${answered[q.id] ? ", answered" : ""}`}
               aria-current={i === cur ? "step" : undefined}
               onClick={() => setCur(i)}
             >
@@ -94,7 +112,7 @@ export default function TestForm({ action, testId, title, candidate, seconds, qu
           ))}
         </nav>
 
-        <div className="exam-main">
+        <div className="exam-main" ref={mainRef}>
           {questions.map((q, i) => (
             <div key={q.id} hidden={i !== cur}>
               {q.text && <div className="exam-instruction">{q.text}</div>}
@@ -122,27 +140,35 @@ export default function TestForm({ action, testId, title, candidate, seconds, qu
                       value={o}
                       onChange={() => setAnswered((a) => ({ ...a, [q.id]: o }))}
                     />
-                    <b>{o}.</b> {q[`option_${o.toLowerCase()}`]}
+                    {q[`option_${o.toLowerCase()}`]}
                   </label>
                 ))}
               </div>
             </div>
           ))}
-
-          <div className="exam-actions">
-            <span className="muted">{count}/{questions.length} answered</span>
-            <div className="row" style={{ gap: 8 }}>
-              <button type="button" disabled={cur === 0} onClick={() => setCur((c) => c - 1)}>← Previous</button>
-              {!last && (
-                <button type="button" className={`primary ${sectionEnd(cur) ? "section-btn" : ""}`} onClick={() => setCur((c) => c + 1)}>
-                  {sectionEnd(cur) ? "Finish section": "Next →"}
-                </button>
-              )}
-              {last && <button className="primary" disabled={submitting}>{submitting ? "Submitting…" : "Submit test"}</button>}
-            </div>
-          </div>
         </div>
       </div>
+
+      <div className="exam-actions">
+        <span>{count}/{questions.length} answered</span>
+        <div>
+          <button type="button" className="exam-prev" disabled={cur === 0} onClick={() => setCur((c) => c - 1)}>← Previous</button>
+          {last
+            ? <button className="exam-end" disabled={submitting}>{submitting ? "Submitting…" : "Submit test"}</button>
+            : <button type="button" className={sectionEnd(cur) ? "exam-end" : undefined} onClick={() => setCur((c) => c + 1)}>{sectionEnd(cur) ? "Finish section" : "Next →"}</button>}
+        </div>
+      </div>
+
+      {ask === "finish" && (
+        <ExamDialog title="Finish test" yes="Submit" onNo={() => setAsk(null)} onYes={() => { setAsk(null); confirmed.current = true; formRef.current.requestSubmit(); }}>
+          You have {questions.length - count} unanswered question(s). Submit anyway?
+        </ExamDialog>
+      )}
+      {ask === "leave" && (
+        <ExamDialog title="Leave test?" yes="Leave" onNo={() => setAsk(null)} onYes={() => router.replace(backHref)}>
+          Your answers will be lost.
+        </ExamDialog>
+      )}
 
       {showTimeUp && (
         <div className="modal-backdrop" role="alertdialog" aria-modal="true" aria-labelledby="timeup-title">
@@ -165,5 +191,21 @@ export default function TestForm({ action, testId, title, candidate, seconds, qu
         </div>
       )}
     </form>
+  );
+}
+
+// Native modal dialog: keeps the keyboard focus inside and closes on Esc.
+function ExamDialog({ title, yes, onYes, onNo, children }) {
+  const ref = useRef(null);
+  useEffect(() => { ref.current.showModal(); }, []);
+  return (
+    <dialog ref={ref} className="exam-dialog" aria-label={title} onClose={onNo}>
+      <h2>{title}</h2>
+      <p>{children}</p>
+      <div>
+        <button type="button" className="exam-prev" onClick={onNo}>Cancel</button>
+        <button type="button" onClick={onYes}>{yes}</button>
+      </div>
+    </dialog>
   );
 }

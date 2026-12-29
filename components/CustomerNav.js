@@ -1,8 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useSearchParams } from "next/navigation";
 import MdIcon from "@/components/MdIcon";
+import { backTo } from "@/lib/back";
 
 // Tab bar for customers, mirroring the mobile app: floating at the bottom on phones, a side nav on desktop.
 const TABS = [
@@ -14,14 +15,17 @@ const TABS = [
 
 export default function CustomerNav() {
   const pathname = usePathname();
+  const from = useSearchParams().get("from");
   // The exam screen has its own pinned footer (Previous / Next); the tab bar would sit on top of it.
   if (!pathname.startsWith("/customer") || pathname.startsWith("/customer/test/")) return null;
   // Pages opened from a tab or the menu (results, notifications…) have a back bar on phones instead of the tabs.
   const sub = !TABS.some((t) => t.href === pathname);
+  // A form or PDF belongs to the tab it was opened from.
+  const here = /^\/customer\/(form|pdf)\//.test(pathname) ? backTo(from).split("?")[0] : pathname;
   return (
     <nav className={`cx-nav ${sub ? "cx-nav-sub" : ""}`} aria-label="Sections">
       {TABS.map((t) => {
-        const active = t.href === "/customer" ? pathname === "/customer" : pathname.startsWith(t.href);
+        const active = t.href === "/customer" ? here === "/customer" : here.startsWith(t.href);
         return (
           <Link key={t.href} href={t.href} className={`cx-nav-item ${active ? "active" : ""}`} aria-current={active ? "page" : undefined}>
             <span className="cx-nav-ico"><MdIcon name={active ? t.on : t.icon} size={22} /></span>

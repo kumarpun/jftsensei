@@ -12,7 +12,7 @@ export default async function SignupPage() {
     <div className="auth-wrap">
       <div className="card">
         <h1>Create your account</h1>
-        <p className="muted">Sign up to take mock tests and buy packages.</p>
+        <p className="muted">Sign up to take mock tests and open practice sets.</p>
         <GoogleButton label="Sign up with Google" />
         <AuthForm action={signup} mode="signup" />
       </div>

@@ -40,6 +40,9 @@ const LINKS = {
   ],
 };
 
+// Section links on the public home page.
+const HOME_LINKS = [["#features", "Features"], ["#interview", "Interview"], ["#how", "How it works"], ["#faq", "FAQ"]];
+
 const Icon = ({ name }) => (
   <svg className="side-ico" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={ICON[name]} /></svg>
 );
@@ -82,7 +85,9 @@ export default function Nav({ user, collapsed: initial = false }) {
           <ThemeToggle />
           <Burger open={open} onClick={() => setOpen((o) => !o)} />
           <div className={`nav-panel ${open ? "open" : ""}`} onClick={() => setOpen(false)}>
-            <div className="nav-links" />
+            <div className="nav-links">
+              {pathname === "/" && HOME_LINKS.map(([href, label]) => <a key={href} href={href} className="nav-link">{label}</a>)}
+            </div>
             <div className="nav-right">
               <Link href="/login" className="btn sm">Login</Link>
               <Link href="/signup" className="btn sm primary">Sign up</Link>

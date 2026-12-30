@@ -1,9 +1,11 @@
 "use client";
 
 import { createContext, useEffect, useRef, useState, useTransition } from "react";
+import { flushSync } from "react-dom";
 import { addQuestion } from "@/app/actions";
 import AddQuestionsImport from "@/components/AddQuestionsImport";
 import QuestionFields from "@/components/QuestionFields";
+import { SectionContext } from "@/components/SectionFilter";
 import SetFormLink from "@/components/SetFormLink";
 import SetTabs from "@/components/SetTabs";
 
@@ -22,6 +24,8 @@ export default function AddQuestionPanel({ testId, formUrl, sections, count, jum
   const [fields, setFields] = useState({ key: 0, q: null }); // a new key remounts the fields; q is the question being duplicated, if any
   const [msg, setMsg] = useState(null);
   const [pending, start] = useTransition();
+  const [picked, setPicked] = useState(null); // section to show; null is all
+  const shown = jumps.length > 1 && jumps.some((s) => s.section === picked) ? picked : null; // back to all when the picked section has no questions left
   const form = useRef(null);
   const dirty = useRef(false); // something was typed since the fields were last filled or emptied
   const focusAfter = useRef(null); // question count before the save; the form is focused once the new card is on the page
@@ -40,6 +44,13 @@ export default function AddQuestionPanel({ testId, formUrl, sections, count, jum
     focusAfter.current = null;
     focusForm();
   }, [count, fields]);
+
+  // Shows one section (or all) and starts at its first question.
+  const pick = (section) => {
+    flushSync(() => setPicked(section));
+    const first = section === null ? jumps[0] : jumps.find((s) => s.section === section);
+    document.getElementById(`section-${first.id}`)?.scrollIntoView({ block: "start" });
+  };
 
   const fill = (q) => {
     dirty.current = false;
@@ -86,6 +97,7 @@ export default function AddQuestionPanel({ testId, formUrl, sections, count, jum
         return;
       }
       focusAfter.current = count;
+      if (data.get("section") !== shown) setPicked(null); // the new question is in another section: show it too
       setOpen(true);
       fill(null); // empty fields for the next question
       setMsg(res.imageFailed
@@ -129,14 +141,15 @@ export default function AddQuestionPanel({ testId, formUrl, sections, count, jum
         <h2>Questions</h2>
         <button type="button" className="primary" onClick={() => (open ? focusForm() : setOpen(true))}>+ Add question</button>
         {jumps.length > 1 && (
-          <nav className="q-jump" aria-label="Go to section">
+          <nav className="q-jump" aria-label="Show section">
+            <button type="button" className={`sm ${shown === null ? "primary" : ""}`} aria-pressed={shown === null} onClick={() => pick(null)}>All</button>
             {jumps.map((s) => (
-              <button type="button" className="sm" key={s.id} onClick={() => document.getElementById(`section-${s.id}`).scrollIntoView({ behavior: "smooth", block: "start" })}>{s.name}</button>
+              <button type="button" className={`sm ${shown === s.section ? "primary" : ""}`} aria-pressed={shown === s.section} key={s.section} onClick={() => pick(s.section)}>{s.name}</button>
             ))}
           </nav>
         )}
       </div>
-      {children}
+      <SectionContext value={shown}>{children}</SectionContext>
       {open && (
         <div className="card">
           <div className="q-head" style={{ marginBottom: 12 }}>

@@ -25,7 +25,8 @@ export default function EditQuestionButton({ q, testId, number, sections }) {
   function save(formData) {
     start(async () => {
       await updateQuestion(formData);
-      setOpen(false);
+      // As a transition, so the popup closes together with the updated list, not over the old one.
+      start(() => setOpen(false));
     });
   }
 

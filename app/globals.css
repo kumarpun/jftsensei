@@ -292,6 +292,13 @@ tbody tr:hover { background: var(--surface-2); }
 .q-num { flex-shrink: 0; width: 32px; height: 32px; border-radius: 50%; background: var(--primary-soft); color: var(--primary); display: grid; place-items: center; font-weight: 700; font-size: 14px; }
 .q-section { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 22px 0 12px; font-size: 17px; }
 .q-text { font-weight: 600; flex: 1; }
+.q-tags { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; max-width: 50%; }
+@media (max-width: 600px) {
+  .q-head:has(.q-tags) { flex-wrap: wrap; }
+  .q-tags { order: 1; flex: 1; max-width: none; }
+  .q-head:has(.q-tags) .q-text { order: 2; flex: 1 0 100%; }
+  .q-head:has(.q-tags) .q-text:empty { display: none; }
+}
 .options { display: grid; gap: 8px; margin: 14px 0 0; }
 .option { display: flex; flex-direction: row; align-items: center; gap: 12px; padding: 12px 14px; border: 1px solid var(--border); border-radius: 10px; color: var(--text); font-size: 15px; font-weight: 400; cursor: pointer; transition: border-color .15s, background .15s; }
 .option:hover { background: var(--surface-2); }

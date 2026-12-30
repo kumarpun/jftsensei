@@ -1,4 +1,3 @@
-import { Fragment } from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { query, queryOne } from "@/lib/db";
@@ -9,6 +8,7 @@ import { getSections } from "@/lib/sectionList";
 import { groupBySection } from "@/lib/sections";
 import DuplicateQuestionButton from "@/components/DuplicateQuestionButton";
 import EditQuestionButton from "@/components/EditQuestionButton";
+import SectionFilter from "@/components/SectionFilter";
 import { requireRole } from "@/lib/session";
 
 // Everything about one set and its questions. Used by the full page and by the pop-up over the admin list.
@@ -20,7 +20,7 @@ export default async function SetDetail({ id, popup = false }) {
   const questions = groupBySection(await query("SELECT * FROM questions WHERE test_id = ? ORDER BY id", [test.id]));
   // With sections, each one gets a heading and its numbers start at 1, as in the test itself.
   const hasSections = questions.some((q) => q.section);
-  const jumps = questions.filter((q, i) => i === 0 || (q.section || "") !== (questions[i - 1].section || "")).map((q) => ({ id: q.id, name: q.section || "No section" }));
+  const jumps = questions.filter((q, i) => i === 0 || (q.section || "") !== (questions[i - 1].section || "")).map((q) => ({ id: q.id, section: q.section || "", name: q.section || "No section" }));
   const inSection = (q) => questions.filter((x) => (x.section || "") === (q.section || ""));
 
   return (
@@ -41,7 +41,7 @@ export default async function SetDetail({ id, popup = false }) {
         const group = hasSections ? inSection(q) : questions;
         const i = hasSections ? group.indexOf(q) : index;
         return (
-        <Fragment key={q.id}>
+        <SectionFilter key={q.id} section={q.section || ""}>
         {hasSections && i === 0 && (
           <h3 className="q-section" id={`section-${q.id}`}>
             {q.section || "No section"}
@@ -52,7 +52,10 @@ export default async function SetDetail({ id, popup = false }) {
           <div className="q-head">
             <span className="q-num">{i + 1}</span>
             <div className="q-text">{q.text}</div>
-            <span className="badge">{q.marks} mark{q.marks > 1 ? "s" : ""}</span>
+            <div className="q-tags">
+              {q.section && <span className="badge">{q.section}</span>}
+              <span className="badge">{q.marks} mark{q.marks > 1 ? "s" : ""}</span>
+            </div>
           </div>
           {(q.has_image || q.video_id) && (
             <div className="admin-media">
@@ -90,7 +93,7 @@ export default async function SetDetail({ id, popup = false }) {
             </form>
           </div>
         </div>
-        </Fragment>
+        </SectionFilter>
         );
       })}
       </AddQuestionPanel>

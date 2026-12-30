@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { query, queryOne } from "@/lib/db";
 import { ensurePassMark, isPassed, levelOf, passMarkLabel, PASS_RULES_SQL } from "@/lib/passmark";
+import { groupBySection } from "@/lib/sections";
 import { requireRole } from "@/lib/session";
 
 const COLORS = ["var(--primary)", "#4f7fd8", "var(--primary-hover)", "#7fa8f0", "#2f4f9e"];
@@ -16,12 +17,12 @@ export default async function ResultDetail({ params }) {
     [Number(id), user.id]
   );
   if (!attempt) notFound();
-  const answers = await query(
+  const answers = groupBySection(await query(
     `SELECT aa.selected, aa.is_correct, q.text, q.option_a, q.option_b, q.option_c, q.option_d, q.correct_option, q.id AS qid, q.marks, q.section, q.has_image, q.image_url, q.video_id, q.feedback, q.feedback_correct
      FROM attempt_answers aa JOIN questions q ON q.id = aa.question_id
      WHERE aa.attempt_id = ? ORDER BY q.id`,
     [attempt.id]
-  );
+  ));
   const pct = attempt.total ? Math.round((attempt.score / attempt.total) * 100) : 0;
   const correct = answers.filter((a) => a.is_correct).length;
   const skipped = answers.filter((a) => !a.selected).length;

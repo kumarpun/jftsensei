@@ -1,3 +1,4 @@
+import { Fragment } from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { query, queryOne } from "@/lib/db";
@@ -5,6 +6,7 @@ import { deleteQuestion } from "@/app/actions";
 import AddQuestionPanel from "@/components/AddQuestionPanel";
 import { formatDuration } from "@/lib/duration";
 import { getSections } from "@/lib/sectionList";
+import { groupBySection } from "@/lib/sections";
 import DuplicateQuestionButton from "@/components/DuplicateQuestionButton";
 import EditQuestionButton from "@/components/EditQuestionButton";
 import { requireRole } from "@/lib/session";
@@ -15,7 +17,11 @@ export default async function SetDetail({ id, popup = false }) {
   const test = await queryOne("SELECT * FROM tests WHERE id = ?", [Number(id)]);
   const sections = await getSections();
   if (!test) notFound();
-  const questions = await query("SELECT * FROM questions WHERE test_id = ? ORDER BY id", [test.id]);
+  const questions = groupBySection(await query("SELECT * FROM questions WHERE test_id = ? ORDER BY id", [test.id]));
+  // With sections, each one gets a heading and its numbers start at 1, as in the test itself.
+  const hasSections = questions.some((q) => q.section);
+  const jumps = questions.filter((q, i) => i === 0 || (q.section || "") !== (questions[i - 1].section || "")).map((q) => ({ id: q.id, name: q.section || "No section" }));
+  const inSection = (q) => questions.filter((x) => (x.section || "") === (q.section || ""));
 
   return (
     <>
@@ -30,9 +36,19 @@ export default async function SetDetail({ id, popup = false }) {
         </div>
       )}
 
-      <AddQuestionPanel testId={test.id} formUrl={test.form_url} sections={sections} count={questions.length}>
-      {questions.map((q, i) => (
-        <div className="card" key={q.id} id={`q-${q.id}`}>
+      <AddQuestionPanel testId={test.id} formUrl={test.form_url} sections={sections} count={questions.length} jumps={jumps}>
+      {questions.map((q, index) => {
+        const group = hasSections ? inSection(q) : questions;
+        const i = hasSections ? group.indexOf(q) : index;
+        return (
+        <Fragment key={q.id}>
+        {hasSections && i === 0 && (
+          <h3 className="q-section" id={`section-${q.id}`}>
+            {q.section || "No section"}
+            <span className="badge">{group.length} question{group.length > 1 ? "s" : ""}</span>
+          </h3>
+        )}
+        <div className="card" id={`q-${q.id}`}>
           <div className="q-head">
             <span className="q-num">{i + 1}</span>
             <div className="q-text">{q.text}</div>
@@ -74,7 +90,9 @@ export default async function SetDetail({ id, popup = false }) {
             </form>
           </div>
         </div>
-      ))}
+        </Fragment>
+        );
+      })}
       </AddQuestionPanel>
     </>
   );

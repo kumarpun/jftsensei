@@ -17,7 +17,7 @@ const LINK_ICON = (
 // The question list (children) with a frozen header holding "+ Add question"; the form opens at the end of the list.
 // Adds questions one after another, like Google Forms: after a save the form stays open, empty, for the next one.
 // An empty set also offers the other ways to add content. This stays mounted when the first question arrives, so the form does not close.
-export default function AddQuestionPanel({ testId, formUrl, sections, count, children }) {
+export default function AddQuestionPanel({ testId, formUrl, sections, count, jumps, children }) {
   const [open, setOpen] = useState(false);
   const [fields, setFields] = useState({ key: 0, q: null }); // a new key remounts the fields; q is the question being duplicated, if any
   const [msg, setMsg] = useState(null);
@@ -128,12 +128,19 @@ export default function AddQuestionPanel({ testId, formUrl, sections, count, chi
       <div className="set-head">
         <h2>Questions</h2>
         <button type="button" className="primary" onClick={() => (open ? focusForm() : setOpen(true))}>+ Add question</button>
+        {jumps.length > 1 && (
+          <nav className="q-jump" aria-label="Go to section">
+            {jumps.map((s) => (
+              <button type="button" className="sm" key={s.id} onClick={() => document.getElementById(`section-${s.id}`).scrollIntoView({ behavior: "smooth", block: "start" })}>{s.name}</button>
+            ))}
+          </nav>
+        )}
       </div>
       {children}
       {open && (
         <div className="card">
           <div className="q-head" style={{ marginBottom: 12 }}>
-            <span className="q-num">{count + 1}</span>
+            <span className="q-num">+</span>
             <h3 style={{ margin: "4px 0 0" }}>{fields.q ? "New question (copy, not saved yet)" : "New question"}</h3>
           </div>
           {manual}

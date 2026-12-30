@@ -290,6 +290,7 @@ tbody tr:hover { background: var(--surface-2); }
 .progress > div { height: 100%; background: var(--primary); border-radius: 99px; transition: width .2s; }
 .q-head { display: flex; gap: 12px; align-items: flex-start; }
 .q-num { flex-shrink: 0; width: 32px; height: 32px; border-radius: 50%; background: var(--primary-soft); color: var(--primary); display: grid; place-items: center; font-weight: 700; font-size: 14px; }
+.q-section { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 22px 0 12px; font-size: 17px; }
 .q-text { font-weight: 600; flex: 1; }
 .options { display: grid; gap: 8px; margin: 14px 0 0; }
 .option { display: flex; flex-direction: row; align-items: center; gap: 12px; padding: 12px 14px; border: 1px solid var(--border); border-radius: 10px; color: var(--text); font-size: 15px; font-weight: 400; cursor: pointer; transition: border-color .15s, background .15s; }
@@ -861,7 +862,15 @@ html:has(.set-popup) { overflow: hidden; }
 .set-popup-body:has(.set-head) { padding-top: 0; }
 .set-popup .set-head { top: 0; margin: 0 -20px 12px; padding: 0 68px 0 20px; }
 .set-popup .set-head ~ .card { scroll-margin-top: 78px; }
+/* Section buttons: one row under the title that scrolls sideways, so the frozen header keeps a known height (66 + 46px). */
+.set-head:has(.q-jump) { flex-wrap: wrap; row-gap: 0; }
+.set-head:has(.q-jump) h2 { line-height: 66px; }
+.q-jump { flex: 0 0 100%; display: flex; gap: 8px; height: 46px; padding-top: 2px; overflow-x: auto; scrollbar-width: none; }
+.q-jump button { flex-shrink: 0; align-self: flex-start; }
+.set-head:has(.q-jump) ~ :is(.card, .q-section) { scroll-margin-top: 188px; }
+.set-popup .set-head:has(.q-jump) ~ :is(.card, .q-section) { scroll-margin-top: 124px; }
 @media (max-width: 860px) {
   .set-head { top: 113px; }
   .set-head ~ .card { scroll-margin-top: 191px; }
+  .set-head:has(.q-jump) ~ :is(.card, .q-section) { scroll-margin-top: 237px; }
 }

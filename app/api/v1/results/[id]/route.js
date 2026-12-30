@@ -1,6 +1,7 @@
 import { query, queryOne } from "@/lib/db";
 import { route, json, fail, questionImage } from "@/lib/api";
 import { ensurePassMark, isPassed, levelOf, PASS_RULES_SQL } from "@/lib/passmark";
+import { groupBySection } from "@/lib/sections";
 
 export const GET = route(async ({ user, params }) => {
   await ensurePassMark();
@@ -9,12 +10,12 @@ export const GET = route(async ({ user, params }) => {
     [Number(params.id), user.id]
   );
   if (!attempt) return fail(404, "Result not found.", "not_found");
-  const rows = await query(
+  const rows = groupBySection(await query(
     `SELECT aa.selected, aa.is_correct, q.id AS qid, q.text, q.option_a, q.option_b, q.option_c, q.option_d,
             q.correct_option, q.marks, q.section, q.has_image, q.image_url, q.video_id, q.feedback, q.feedback_correct
      FROM attempt_answers aa JOIN questions q ON q.id = aa.question_id WHERE aa.attempt_id = ? ORDER BY q.id`,
     [attempt.id]
-  );
+  ));
   const percent = attempt.total ? Math.round((attempt.score / attempt.total) * 100) : 0;
   const bySection = new Map();
   for (const r of rows) {

@@ -97,7 +97,7 @@ export default function QuestionFields({ q, sections = [] }) {
         {section === "__new__" && (
           <input name="section_new" required maxLength={100} placeholder="New section name, e.g. Grammar" autoFocus />
         )}
-        {sections_.includes(section) && (
+        {sections_.includes(section) && !JFT_SECTIONS.some((j) => j.value === section) && (
           <div>
             <button
               type="button"

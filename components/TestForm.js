@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import BuyIcon from "@/components/BuyIcon";
 
 const SECTION_SIZE = 12;
+const OPTIONS = ["A", "B", "C", "D"];
 
 export default function TestForm({ action, testId, title, candidate, seconds, questions, backHref }) {
   const router = useRouter();
@@ -39,13 +40,26 @@ export default function TestForm({ action, testId, title, candidate, seconds, qu
     return () => clearInterval(t);
   }, [seconds]);
 
+  // A section ends where the section name changes; sets without section names fall back to blocks of 12.
+  const hasSections = questions.some((q) => q.section);
+  const sectionEnd = (i) =>
+    hasSections ? questions[i].section !== (questions[i + 1]?.section ?? null) : (i + 1) % SECTION_SIZE === 0;
+  // First question of the current section: numbers restart at 1 there and the strip shows this section only.
+  let start = cur;
+  while (start > 0 && !sectionEnd(start - 1)) start--;
+  let end = cur;
+  while (end < questions.length - 1 && !sectionEnd(end)) end++;
+  // The first question still without an answer; nothing after it can be opened. One without options can't be answered, so it doesn't block.
+  const open = questions.findIndex((q) => !answered[q.id] && OPTIONS.some((o) => q[`option_${o.toLowerCase()}`]));
+  const reach = open === -1 ? questions.length : open;
+
   // A new question starts at its top, with its number in the middle of the strip.
   useEffect(() => {
     mainRef.current.scrollTop = 0;
     const nav = navRef.current;
-    const num = nav.children[cur];
+    const num = nav.children[cur - start];
     nav.scrollTo({ top: num.offsetTop - (nav.clientHeight - num.offsetHeight) / 2, behavior: "smooth" });
-  }, [cur]);
+  }, [cur, start]);
 
   const count = Object.keys(answered).length;
   const s = Math.max(0, left);
@@ -53,10 +67,6 @@ export default function TestForm({ action, testId, title, candidate, seconds, qu
   const mm = String(Math.floor((s % 3600) / 60)).padStart(2, "0");
   const ss = String(s % 60).padStart(2, "0");
   const last = cur === questions.length - 1;
-  // A section ends where the section name changes; sets without section names fall back to blocks of 12.
-  const hasSections = questions.some((q) => q.section);
-  const sectionEnd = (i) =>
-    hasSections ? questions[i].section !== (questions[i + 1]?.section ?? null) : (i + 1) % SECTION_SIZE === 0;
 
   function onSubmit(e) {
     // Ref guard: blocks double click / Enter before state re-render disables buttons.
@@ -70,7 +80,7 @@ export default function TestForm({ action, testId, title, candidate, seconds, qu
   }
 
   return (
-    <form ref={formRef} action={action} onSubmit={onSubmit} className="exam">
+    <form ref={formRef} action={action} onSubmit={onSubmit} className="exam" autoComplete="off">
       <input type="hidden" name="test_id" value={testId} />
       <input type="hidden" name="timed_out" value={timedOut ? "1" : "0"} />
 
@@ -78,7 +88,7 @@ export default function TestForm({ action, testId, title, candidate, seconds, qu
         <div className="exam-top">
           <button type="button" className="exam-exit" aria-label="Exit test" title="Exit test" onClick={() => setAsk("leave")}><BuyIcon name="back" size={24} /></button>
           <div className="exam-where">
-            <div><b>Question:</b> {cur + 1}</div>
+            <div><b>Question:</b> {cur - start + 1}</div>
             {questions[cur].section && <div className="exam-section"><b>Section:</b> {questions[cur].section}</div>}
           </div>
           {seconds > 0 && <div className={`exam-clock ${s <= 60 ? "low" : ""}`}>
@@ -98,18 +108,20 @@ export default function TestForm({ action, testId, title, candidate, seconds, qu
 
       <div className="exam-body">
         <nav className="exam-nav" ref={navRef} aria-label="Questions">
-          {questions.map((q, i) => (
-            <button
+          {questions.slice(start, end + 1).map((q, n) => {
+            const i = start + n;
+            return <button
               type="button"
               key={q.id}
               className={`exam-num ${i === cur ? "current" : ""} ${answered[q.id] ? "done" : ""}`}
-              aria-label={`Question ${i + 1}${answered[q.id] ? ", answered" : ""}`}
+              aria-label={`Question ${n + 1}${answered[q.id] ? ", answered" : ""}`}
               aria-current={i === cur ? "step" : undefined}
+              disabled={i > cur && i > reach}
               onClick={() => setCur(i)}
             >
-              {i + 1}
-            </button>
-          ))}
+              {n + 1}
+            </button>;
+          })}
         </nav>
 
         <div className="exam-main" ref={mainRef}>
@@ -118,13 +130,13 @@ export default function TestForm({ action, testId, title, candidate, seconds, qu
               {q.text && <div className="exam-instruction">{q.text}</div>}
               {q.has_image ? (
                 // eslint-disable-next-line @next/next/no-img-element
-                <img className="exam-img" src={q.image_url || `/img/q/${q.id}`} alt={`Illustration for question ${i + 1}`} />
+                <img className="exam-img" src={q.image_url || `/img/q/${q.id}`} alt={`Illustration for question ${i - start + 1}`} />
               ) : null}
               {q.video_id && (
                 <div className="video">
                   <iframe
                     src={`https://www.youtube-nocookie.com/embed/${q.video_id}`}
-                    title={`Listening audio for question ${i + 1}`}
+                    title={`Listening audio for question ${i - start + 1}`}
                     allow="encrypted-media; picture-in-picture"
                     allowFullScreen
                     loading="lazy"
@@ -132,7 +144,7 @@ export default function TestForm({ action, testId, title, candidate, seconds, qu
                 </div>
               )}
               <div className="exam-options">
-                {["A", "B", "C", "D"].filter((o) => q[`option_${o.toLowerCase()}`]).map((o) => (
+                {OPTIONS.filter((o) => q[`option_${o.toLowerCase()}`]).map((o) => (
                   <label className="exam-option" key={o}>
                     <input
                       type="radio"
@@ -150,12 +162,12 @@ export default function TestForm({ action, testId, title, candidate, seconds, qu
       </div>
 
       <div className="exam-actions">
-        <span>{count}/{questions.length} answered</span>
+        <span>{count}/{questions.length} answered{reach <= cur && " · Choose an answer to continue"}</span>
         <div>
           <button type="button" className="exam-prev" disabled={cur === 0} onClick={() => setCur((c) => c - 1)}>← Previous</button>
           {last
-            ? <button className="exam-end" disabled={submitting}>{submitting ? "Submitting…" : "Submit test"}</button>
-            : <button type="button" className={sectionEnd(cur) ? "exam-end" : undefined} onClick={() => setCur((c) => c + 1)}>{sectionEnd(cur) ? "Finish section" : "Next →"}</button>}
+            ? <button className="exam-end" disabled={submitting || reach <= cur}>{submitting ? "Submitting…" : "Submit test"}</button>
+            : <button type="button" className={sectionEnd(cur) ? "exam-end" : undefined} disabled={reach <= cur} onClick={() => setCur((c) => c + 1)}>{sectionEnd(cur) ? "Finish section" : "Next →"}</button>}
         </div>
       </div>
 

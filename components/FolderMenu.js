@@ -7,7 +7,7 @@ import FolderQuestionForm from "@/components/FolderQuestionForm";
 import SubmitButton from "@/components/SubmitButton";
 import { copyFolder, deleteFolder, moveFolder, renameFolder, setFolderPublished } from "@/app/actions";
 
-// 3-dot menu for a folder: rename it, copy it, move it to another category, manage which sets are inside, create a new set in it, type questions into it,
+// 3-dot menu for a folder: rename it, copy it, move it to another category, manage which sets are inside, create a new set in it, type questions into a new set,
 // publish/unpublish all its sets at once, or delete it.
 export default function FolderMenu({ category, categoryName, folder, sets, sections, count, published = 0, paid = 0, categories = [] }) {
   const allPublished = count > 0 && published === count;
@@ -149,7 +149,7 @@ export default function FolderMenu({ category, categoryName, folder, sets, secti
       )}
       <AddSetsToFolder category={category} categoryName={categoryName} folder={folder} sets={sets} open={manage} setOpen={setManage} hideTrigger />
       <ManualSetWizard kind="set" category={category} categoryName={categoryName} folder={folder} open={adding} setOpen={setAdding} hideTrigger />
-      {asking && <FolderQuestionForm category={category} folder={folder} sets={sets.filter((t) => t.folder === folder)} sections={sections} onClose={() => setAsking(false)} />}
+      {asking && <FolderQuestionForm category={category} folder={folder} sections={sections} onClose={() => setAsking(false)} />}
     </div>
   );
 }

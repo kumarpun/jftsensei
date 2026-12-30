@@ -4,19 +4,19 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState, useTransition } from "react";
 import QuestionFields from "@/components/QuestionFields";
 import { addFolderQuestion } from "@/app/actions";
+import { subLetter } from "@/lib/sections";
 
-// Pop-up to type questions one after another into this folder's set. An empty folder gets a set named after it on the
-// first save; the admin is only asked which set when the folder has several.
+// Pop-up to type questions one after another into a new set in this folder. The first save creates the set (a draft);
+// the next questions go to that same set. Questions for an existing set are added from the set itself.
 // It stays open after each save; the page behind is refreshed once, on close.
-export default function FolderQuestionForm({ category, folder, sets: initialSets, sections: initialSections, onClose }) {
+export default function FolderQuestionForm({ category, folder, sections: initialSections, onClose }) {
   const router = useRouter();
-  const [sets, setSets] = useState(initialSets);
   const [sections, setSections] = useState(initialSections);
-  const [setId, setSetId] = useState(initialSets.length === 1 ? String(initialSets[0].id) : "");
+  const [set, setSet] = useState(null); // { id, title }: the new set, once the first question is saved
   const [saved, setSaved] = useState(0);
+  const [joined, setJoined] = useState(null); // { id, count }: the shared paragraph the next question is for, and its questions so far
   const [msg, setMsg] = useState(null);
   const [pending, start] = useTransition();
-  const picked = sets.find((t) => String(t.id) === setId);
 
   const close = () => {
     if (pending) return;
@@ -46,44 +46,45 @@ export default function FolderQuestionForm({ category, folder, sets: initialSets
       try {
         res = await addFolderQuestion(data);
       } catch {
-        res = { error: "Could not confirm the save. Check the set before trying again." };
+        res = { error: "Could not confirm the save. Check the folder before trying again." };
       }
       if (!res?.ok) {
         setMsg({ bad: true, text: res?.error || "Could not save the question." });
         return;
       }
-      setSets((l) => (l.some((t) => t.id === res.set.id) ? l.map((t) => (t.id === res.set.id ? { ...t, form: false } : t)) : [...l, res.set]));
-      setSetId(String(res.set.id));
+      setSet(res.set);
       const added = String(data.get("section_new") || "").trim();
       if (added) setSections((l) => (l.includes(added) ? l : [...l, added]));
+      setJoined(res.passageId ? { id: res.passageId, count: (joined?.count ?? 0) + 1 } : null);
       setSaved((n) => n + 1); // also remounts the fields, empty, for the next question
       setMsg(res.imageFailed
         ? { bad: true, text: `Question saved to "${res.set.title}", but its image was not. Add the image by editing the question in the set.` }
-        : { text: `Question saved to "${res.set.title}". Add the next one, or press Done.` });
+        : { text: `Question saved to "${res.set.title}". Add the next one${res.passageId ? " for this paragraph" : ""}, or press Done.` });
     });
   };
 
   return (
     <div className="modal-backdrop edit-backdrop">
-      <form onSubmit={submit} className="edit-modal stack" role="dialog" aria-modal="true" aria-label={`Add questions to ${folder}`}>
+      <form onSubmit={submit} className="edit-modal stack" role="dialog" aria-modal="true" aria-label={set ? `Add questions to ${set.title}` : `New set in ${folder}`}>
         <div className="wizard-head">
-          <h3>Add questions to {folder}</h3>
+          <h3>{set ? `Add questions to ${set.title}` : `New set in ${folder}`}</h3>
           <button type="button" className="sm" onClick={close} disabled={pending} aria-label="Close">✕</button>
         </div>
         <input type="hidden" name="category" value={category} />
         <input type="hidden" name="folder" value={folder} />
-        {sets.length > 1 ? (
-          <label>Set
-            <select name="test_id" required value={setId} onChange={(e) => setSetId(e.target.value)}>
-              <option value="">Select set</option>
-              {sets.map((t) => <option key={t.id} value={t.id}>{t.title}</option>)}
-            </select>
-          </label>
+        {set ? (
+          <input type="hidden" name="test_id" value={set.id} />
         ) : (
-          <input type="hidden" name="test_id" value={setId} />
+          <label>Set title<input name="title" required maxLength={200} pattern=".*\S.*" title="Enter a set name" placeholder="e.g. Set 01" autoFocus /></label>
         )}
-        {picked?.form && <div className="muted">This set opens a Google Form now. Once it has a question here, customers take it in the app instead.</div>}
-        <QuestionFields key={saved} sections={sections} />
+        {joined && (
+          <div className="passage-join">
+            <input type="hidden" name="passage_id" value={joined.id} />
+            <span>Question ({subLetter(joined.count)}) of the shared paragraph</span>
+            <button type="button" className="sm" disabled={pending} onClick={() => setJoined(null)}>Start a new question instead</button>
+          </div>
+        )}
+        <QuestionFields key={saved} sections={sections} passage={null} joined={Boolean(joined)} />
         {msg && <div className={`toast ${msg.bad ? "bad" : "ok"}`} role={msg.bad ? "alert" : "status"} style={{ position: "static" }}>{msg.text}</div>}
         <div className="row">
           <button className="primary" disabled={pending}>{pending ? "Saving…" : "Save question"}</button>

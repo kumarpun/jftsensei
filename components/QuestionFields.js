@@ -4,11 +4,20 @@ import { useEffect, useReducer, useRef, useState } from "react";
 import { JFT_SECTIONS } from "@/lib/sections";
 import { parseYouTubeId } from "@/lib/youtube";
 import { deleteSection } from "@/app/actions";
+import PassageFields from "@/components/PassageFields";
 
 const OPTS = ["A", "B", "C", "D"];
 const BLANK = ["", "", ""]; // options shown for a new question
 const IMG_TYPES = "image/png,image/jpeg,image/webp,image/gif";
 const IMG_MAX = 4 * 1024 * 1024;
+
+// Both images travel in one request, which the host limits to about 4.5 MB.
+function checkImages(form) {
+  const field = form.elements.passage_image;
+  if (!field) return;
+  const total = [field, form.elements.image].reduce((n, el) => n + (el.files[0]?.size ?? 0), 0);
+  field.setCustomValidity(total > IMG_MAX ? "The images are too large. Together they can be at most 4 MB." : "");
+}
 
 // Pasting several lines (e.g. "A. x / B. y ✓ / C. z") fills consecutive option fields; a ✓ marks the correct one.
 function splitOptions(text) {
@@ -46,7 +55,10 @@ function optReducer(st, a) {
 }
 
 // Google-Form style: tick the radio beside an option to mark it correct; feedback is shown to students in their result review.
-export default function QuestionFields({ q, sections = [] }) {
+// passage: null offers a new shared passage, an object is the question's own (used by passageCount questions), undefined leaves it out.
+// joined: this is one more question for an existing passage, whose section it takes.
+export default function QuestionFields({ q, sections = [], passage, passageCount, joined = false }) {
+  const [hasPassage, setHasPassage] = useState(Boolean(passage));
   const [section, setSection] = useState(q?.section ?? "");
   const [sections_, setSections] = useState(sections);
   useEffect(() => setSections(sections), [sections]);
@@ -82,10 +94,11 @@ export default function QuestionFields({ q, sections = [] }) {
   const [draft, setDraft] = useState(fb);
   // An image or a video can be the whole question, so the text is then optional (same rule as questionOf on the server).
   const hasMedia = Boolean(parseYouTubeId(video) || newImgOk || (q?.has_image && (newImg || !removeImage)));
+  const textOptional = hasMedia || joined || (passage !== undefined && hasPassage);
   return (
     <>
       <span ref={anchor} hidden />
-      <div className="stack" style={{ gap: 8 }}>
+      {!joined && <div className="stack" style={{ gap: 8 }}>
         <label>Section
           <select name="section" value={section} onChange={(e) => setSection(e.target.value)}>
             <option value="">— No section —</option>
@@ -113,8 +126,9 @@ export default function QuestionFields({ q, sections = [] }) {
             </button>
           </div>
         )}
-      </div>
-      <label>{hasMedia ? "Question (optional)" : "Question"}<textarea name="text" rows={2} required={!hasMedia} defaultValue={q?.text} /></label>
+      </div>}
+      {!joined && passage !== undefined && <PassageFields passage={passage} count={passageCount} accept={IMG_TYPES} onFilled={setHasPassage} onFile={checkImages} />}
+      <label>{textOptional ? "Question (optional)" : "Question"}<textarea name="text" rows={2} required={!textOptional} defaultValue={q?.text} /></label>
       <div className="two-col">
       <label>YouTube link (optional, for listening)
         <input name="video" placeholder="https://www.youtube.com/watch?v=..." value={video} onChange={(e) => setVideo(e.target.value)} />
@@ -128,6 +142,7 @@ export default function QuestionFields({ q, sections = [] }) {
             const f = e.target.files?.[0];
             setNewImg(f ? URL.createObjectURL(f) : null);
             setNewImgOk(Boolean(f) && IMG_TYPES.split(",").includes(f.type) && f.size <= IMG_MAX);
+            checkImages(e.target.form);
           }}
         />
       </label>

@@ -2,7 +2,8 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { query, queryOne } from "@/lib/db";
 import { ensurePassMark, isPassed, levelOf, passMarkLabel, PASS_RULES_SQL } from "@/lib/passmark";
-import { groupBySection } from "@/lib/sections";
+import { ensurePassages, withPassages } from "@/lib/passages";
+import { groupBySection, subLetter, toItems } from "@/lib/sections";
 import { requireRole } from "@/lib/session";
 
 const COLORS = ["var(--primary)", "#4f7fd8", "var(--primary-hover)", "#7fa8f0", "#2f4f9e"];
@@ -11,18 +12,19 @@ export default async function ResultDetail({ params }) {
   const { id } = await params;
   const user = await requireRole("customer");
   await ensurePassMark();
+  await ensurePassages();
   const attempt = await queryOne(
     `SELECT a.*, t.title, ${PASS_RULES_SQL} FROM attempts a JOIN tests t ON t.id = a.test_id
      WHERE a.id = ? AND a.user_id = ?`,
     [Number(id), user.id]
   );
   if (!attempt) notFound();
-  const answers = groupBySection(await query(
-    `SELECT aa.selected, aa.is_correct, q.text, q.option_a, q.option_b, q.option_c, q.option_d, q.correct_option, q.id AS qid, q.marks, q.section, q.has_image, q.image_url, q.video_id, q.feedback, q.feedback_correct
+  const answers = await withPassages(groupBySection(await query(
+    `SELECT aa.selected, aa.is_correct, q.text, q.option_a, q.option_b, q.option_c, q.option_d, q.correct_option, q.id AS qid, q.marks, q.section, q.has_image, q.image_url, q.video_id, q.feedback, q.feedback_correct, q.passage_id
      FROM attempt_answers aa JOIN questions q ON q.id = aa.question_id
      WHERE aa.attempt_id = ? ORDER BY q.id`,
     [attempt.id]
-  ));
+  )));
   const pct = attempt.total ? Math.round((attempt.score / attempt.total) * 100) : 0;
   const correct = answers.filter((a) => a.is_correct).length;
   const skipped = answers.filter((a) => !a.selected).length;
@@ -77,35 +79,64 @@ export default async function ResultDetail({ params }) {
       </div>
 
       <h2 style={{ margin: "24px 0 12px" }}>Review</h2>
-      {answers.map((a, i) => (
-        <div className="card" key={i}>
-          <div className="q-head">
-            <span className="q-num">{i + 1}</span>
-            <div className="q-text">{a.text}</div>
-            <span className={`badge ${a.is_correct ? "ok" : a.selected ? "bad" : ""}`}>
-              {a.is_correct ? "Correct" : a.selected ? "Wrong" : "Not answered"}
-            </span>
-          </div>
-          {a.has_image ? (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img className="exam-img" src={a.image_url || `/img/q/${a.qid}`} alt={`Illustration for question ${i + 1}`} />
-          ) : null}
-          <div className="options">
-            {["A", "B", "C", "D"].filter((o) => a[`option_${o.toLowerCase()}`]).map((o) => {
-              const cls = o === a.correct_option ? "correct" : o === a.selected ? "wrong" : "";
-              return (
-                <div key={o} className={`option ${cls}`}>
-                  {a[`option_${o.toLowerCase()}`]}
-                  <span className="tag">
-                    {o === a.correct_option ? (o === a.selected ? "Your answer ✓" : "Correct answer") : o === a.selected ? "Your answer" : ""}
-                  </span>
+      {toItems(answers).map((item, i) => {
+        const passage = item[0].passage;
+        return (
+          <div className="card" key={item[0].qid}>
+            {passage && (
+              <>
+                <div className="q-head">
+                  <span className="q-num">{i + 1}</span>
+                  <div className="q-text">{passage.instruction}</div>
                 </div>
-              );
-            })}
+                {passage.body && <div className="passage">{passage.body}</div>}
+                {passage.image && (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img className="exam-img" src={passage.image} alt={`Illustration for question ${i + 1}`} />
+                )}
+              </>
+            )}
+            {item.map((a, n) => (
+              <div className={passage ? "q-sub" : undefined} key={a.qid}>
+                <Answer a={a} number={passage ? (item.length > 1 ? `(${subLetter(n)})` : null) : i + 1} label={item.length > 1 ? `${i + 1} (${subLetter(n)})` : i + 1} />
+              </div>
+            ))}
           </div>
-          {(a.is_correct ? a.feedback_correct : a.feedback) && <div className="q-feedback"><strong>Feedback:</strong> {a.is_correct ? a.feedback_correct : a.feedback}</div>}
-        </div>
-      ))}
+        );
+      })}
+    </>
+  );
+}
+
+function Answer({ a, number, label }) {
+  const feedback = a.is_correct ? a.feedback_correct : a.feedback;
+  return (
+    <>
+      <div className="q-head">
+        {number && <span className="q-num">{number}</span>}
+        <div className="q-text">{a.text}</div>
+        <span className={`badge ${a.is_correct ? "ok" : a.selected ? "bad" : ""}`}>
+          {a.is_correct ? "Correct" : a.selected ? "Wrong" : "Not answered"}
+        </span>
+      </div>
+      {a.has_image ? (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img className="exam-img" src={a.image_url || `/img/q/${a.qid}`} alt={`Illustration for question ${label}`} />
+      ) : null}
+      <div className="options">
+        {["A", "B", "C", "D"].filter((o) => a[`option_${o.toLowerCase()}`]).map((o) => {
+          const cls = o === a.correct_option ? "correct" : o === a.selected ? "wrong" : "";
+          return (
+            <div key={o} className={`option ${cls}`}>
+              {a[`option_${o.toLowerCase()}`]}
+              <span className="tag">
+                {o === a.correct_option ? (o === a.selected ? "Your answer ✓" : "Correct answer") : o === a.selected ? "Your answer" : ""}
+              </span>
+            </div>
+          );
+        })}
+      </div>
+      {feedback && <div className="q-feedback"><strong>Feedback:</strong> {feedback}</div>}
     </>
   );
 }

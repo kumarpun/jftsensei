@@ -1,21 +1,23 @@
 import { query, queryOne } from "@/lib/db";
-import { route, json, fail, questionImage } from "@/lib/api";
+import { route, json, fail, questionContent } from "@/lib/api";
 import { ensurePassMark, isPassed, levelOf, PASS_RULES_SQL } from "@/lib/passmark";
 import { groupBySection } from "@/lib/sections";
+import { ensurePassages, withPassages } from "@/lib/passages";
 
 export const GET = route(async ({ user, params }) => {
   await ensurePassMark();
+  await ensurePassages();
   const attempt = await queryOne(
     `SELECT a.*, t.title, ${PASS_RULES_SQL} FROM attempts a JOIN tests t ON t.id = a.test_id WHERE a.id = ? AND a.user_id = ?`,
     [Number(params.id), user.id]
   );
   if (!attempt) return fail(404, "Result not found.", "not_found");
-  const rows = groupBySection(await query(
+  const rows = await withPassages(groupBySection(await query(
     `SELECT aa.selected, aa.is_correct, q.id AS qid, q.text, q.option_a, q.option_b, q.option_c, q.option_d,
-            q.correct_option, q.marks, q.section, q.has_image, q.image_url, q.video_id, q.feedback, q.feedback_correct
+            q.correct_option, q.marks, q.section, q.has_image, q.image_url, q.video_id, q.feedback, q.feedback_correct, q.passage_id
      FROM attempt_answers aa JOIN questions q ON q.id = aa.question_id WHERE aa.attempt_id = ? ORDER BY q.id`,
     [attempt.id]
-  ));
+  )));
   const percent = attempt.total ? Math.round((attempt.score / attempt.total) * 100) : 0;
   const bySection = new Map();
   for (const r of rows) {
@@ -45,13 +47,12 @@ export const GET = route(async ({ user, params }) => {
     },
     answers: rows.map((r) => ({
       questionId: r.qid,
-      text: r.text,
+      ...questionContent({ ...r, id: r.qid }),
       options: { A: r.option_a, B: r.option_b, C: r.option_c, D: r.option_d },
       selected: r.selected,
       correctOption: r.correct_option,
       isCorrect: Boolean(r.is_correct),
       section: r.section,
-      imageUrl: questionImage(r),
       videoId: r.video_id,
       feedback: r.is_correct ? r.feedback_correct : r.feedback,
     })),

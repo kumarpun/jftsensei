@@ -6,10 +6,11 @@ import { addQuestion } from "@/app/actions";
 import AddQuestionsImport from "@/components/AddQuestionsImport";
 import QuestionFields from "@/components/QuestionFields";
 import { SectionContext } from "@/components/SectionFilter";
+import { subLetter } from "@/lib/sections";
 import SetFormLink from "@/components/SetFormLink";
 import SetTabs from "@/components/SetTabs";
 
-// Lets the Duplicate button on each question card fill the add form. { duplicate(q), pending }
+// Lets the buttons on each question card fill the add form. { duplicate(q), addTo(passageId), pending }
 export const DuplicateContext = createContext(null);
 
 const LINK_ICON = (
@@ -19,9 +20,11 @@ const LINK_ICON = (
 // The question list (children) with a frozen header holding "+ Add question"; the form opens at the end of the list.
 // Adds questions one after another, like Google Forms: after a save the form stays open, empty, for the next one.
 // An empty set also offers the other ways to add content. This stays mounted when the first question arrives, so the form does not close.
-export default function AddQuestionPanel({ testId, formUrl, sections, count, jumps, children }) {
+// passages: [{ id, number, count, section }] of the set's shared paragraphs.
+export default function AddQuestionPanel({ testId, formUrl, sections, count, jumps, passages, children }) {
   const [open, setOpen] = useState(false);
-  const [fields, setFields] = useState({ key: 0, q: null }); // a new key remounts the fields; q is the question being duplicated, if any
+  const [fields, setFields] = useState({ key: 0, q: null, passageId: null }); // a new key remounts the fields; q is the question being duplicated, if any; passageId is the shared paragraph the question is for
+  const joined = passages.find((p) => p.id === fields.passageId);
   const [msg, setMsg] = useState(null);
   const [pending, start] = useTransition();
   const [picked, setPicked] = useState(null); // section to show; null is all
@@ -32,7 +35,8 @@ export default function AddQuestionPanel({ testId, formUrl, sections, count, jum
 
   const focusForm = () => {
     form.current?.querySelector('textarea[name="text"]')?.focus({ preventScroll: true });
-    form.current?.closest(".card").scrollIntoView({ behavior: "smooth", block: "start" });
+    // Not smooth: lazy images load while a smooth scroll passes them and push the form down, so it stops short in a long list.
+    form.current?.closest(".card").scrollIntoView({ behavior: "instant", block: "start" });
   };
 
   useEffect(() => {
@@ -52,18 +56,29 @@ export default function AddQuestionPanel({ testId, formUrl, sections, count, jum
     document.getElementById(`section-${first.id}`)?.scrollIntoView({ block: "start" });
   };
 
-  const fill = (q) => {
+  const fill = (q, passageId = null) => {
     dirty.current = false;
-    setFields((f) => ({ key: f.key + 1, q }));
+    setFields((f) => ({ key: f.key + 1, q, passageId }));
   };
 
-  // Copies a question into the add form; nothing is saved until "Add question" is pressed.
-  const duplicate = (q) => {
-    if (open && dirty.current && !confirm("Replace the unsaved question in the form with this copy?")) return;
+  // Fills and opens the form for a button on a card.
+  const openWith = (q, passageId, question) => {
+    if (open && dirty.current && !confirm(question)) return;
     focusAfter.current = null;
     setMsg(null);
-    fill(q);
+    fill(q, passageId);
     setOpen(true);
+  };
+
+  // Copies a question into the add form; nothing is saved until "Add question" is pressed. A copy stays with its paragraph.
+  const duplicate = (q) => openWith(q, q.passage_id, "Replace the unsaved question in the form with this copy?");
+  const addTo = (passageId) => openWith(null, passageId, "Discard the unsaved question in the form?");
+
+  // The button in the header: a plain new question, unless something is being typed.
+  const addNew = () => {
+    if (!open) setOpen(true);
+    else if (fields.passageId && !dirty.current) fill(null);
+    else focusForm();
   };
 
   const close = () => {
@@ -97,12 +112,12 @@ export default function AddQuestionPanel({ testId, formUrl, sections, count, jum
         return;
       }
       focusAfter.current = count;
-      if (data.get("section") !== shown) setPicked(null); // the new question is in another section: show it too
+      if ((fields.passageId ? joined?.section : data.get("section")) !== shown) setPicked(null); // the new question is in another section: show it too
       setOpen(true);
-      fill(null); // empty fields for the next question
+      fill(null, res.passageId); // empty fields for the next question, about the same paragraph if there is one
       setMsg(res.imageFailed
         ? { bad: true, text: "Question saved, but its image was not. Add the image by editing the question." }
-        : { text: "Question saved. Add the next one, or press Done." });
+        : { text: res.passageId ? "Question saved. Add the next one for this paragraph, or press Done." : "Question saved. Add the next one, or press Done." });
     });
   };
 
@@ -110,7 +125,14 @@ export default function AddQuestionPanel({ testId, formUrl, sections, count, jum
     <form ref={form} onSubmit={submit} onChange={() => { dirty.current = true; }} className="stack">
       <input type="hidden" name="test_id" value={testId} />
       {fields.q?.has_image ? <input type="hidden" name="image_from" value={fields.q.id} /> : null}
-      <QuestionFields key={fields.key} q={fields.q} sections={sections} />
+      {fields.passageId && (
+        <div className="passage-join">
+          <input type="hidden" name="passage_id" value={fields.passageId} />
+          <span>{joined ? <>Question ({subLetter(joined.count)}) of the shared paragraph in <b>number {joined.number}{joined.section && `, ${joined.section}`}</b></> : "Next question of the shared paragraph"}</span>
+          <button type="button" className="sm" disabled={pending} onClick={() => setFields((f) => ({ ...f, passageId: null }))}>Start a new question instead</button>
+        </div>
+      )}
+      <QuestionFields key={fields.key} q={fields.q} sections={sections} passage={null} joined={Boolean(fields.passageId)} />
       {msg && <div className={msg.bad ? "error" : "notice"} role={msg.bad ? "alert" : "status"}>{msg.text}</div>}
       <div className="row">
         <button className="primary" disabled={pending}>{pending ? "Adding…" : "Add question"}</button>
@@ -136,10 +158,10 @@ export default function AddQuestionPanel({ testId, formUrl, sections, count, jum
     );
   }
   return (
-    <DuplicateContext value={{ duplicate, pending }}>
+    <DuplicateContext value={{ duplicate, addTo, pending }}>
       <div className="set-head">
         <h2>Questions</h2>
-        <button type="button" className="primary" onClick={() => (open ? focusForm() : setOpen(true))}>+ Add question</button>
+        <button type="button" className="primary" onClick={addNew}>+ Add question</button>
         {jumps.length > 1 && (
           <nav className="q-jump" aria-label="Show section">
             <button type="button" className={`sm ${shown === null ? "primary" : ""}`} aria-pressed={shown === null} onClick={() => pick(null)}>All</button>

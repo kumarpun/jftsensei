@@ -193,7 +193,7 @@ export default async function AdminTests({ searchParams }) {
                               <PagedList className="cat-sets set-scroll" search={fsets.map((t, i) => `${i + 1} ${t.title}`)}>{fsets.map(setRow)}</PagedList>
                             </details>
                             <div className="folder-menu">
-                              <FolderMenu key={fsets.map((t) => t.id).join(",")} category={g.id} categoryName={g.name} folder={fname} count={fsets.length} published={fpub} paid={fsets.filter((t) => paidOf("test", t.id)).length} categories={moveTargets} sets={g.sets.map((t) => ({ id: t.id, title: t.title, folder: t.folder || "", form: !!t.form_url && t.question_count === 0 }))} sections={sections} />
+                              <FolderMenu key={fsets.map((t) => t.id).join(",")} category={g.id} categoryName={g.name} folder={fname} count={fsets.length} published={fpub} paid={fsets.filter((t) => paidOf("test", t.id)).length} categories={moveTargets} sets={g.sets.map((t) => ({ id: t.id, title: t.title, folder: t.folder || "" }))} sections={sections} />
                             </div>
                           </div>
                         );

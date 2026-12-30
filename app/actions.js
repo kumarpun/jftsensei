@@ -15,6 +15,7 @@ import { buyEnabled, setSetting } from "@/lib/settings";
 import { ensureOpenings } from "@/lib/openings";
 import { del as delBlob } from "@vercel/blob";
 import { ensurePdfs, PDF_FOLDER, PDF_MAX, pdfKinds, isBlobUrl } from "@/lib/pdfs";
+import { ensurePassages } from "@/lib/passages";
 import { ensurePassMark, parsePassRules } from "@/lib/passmark";
 import { notify, markAllRead, markRead, deleteNotifications } from "@/lib/notifications";
 
@@ -348,12 +349,12 @@ export async function deleteTest(formData) {
   redirect("/admin");
 }
 
-// Copies a question row and its stored image into a set; returns the new question id.
-async function copyQuestion(q, testId) {
+// Copies a question row and its stored image into a set; returns the new question id. passageId: the set's own copy of its passage.
+async function copyQuestion(q, testId, passageId) {
   const r = await query(
-    `INSERT INTO questions (test_id, text, option_a, option_b, option_c, option_d, correct_option, marks, video_id, has_image, image_url, section, feedback, feedback_correct)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    [testId, q.text, q.option_a, q.option_b, q.option_c, q.option_d, q.correct_option, q.marks, q.video_id, q.has_image, q.image_url, q.section, q.feedback, q.feedback_correct]
+    `INSERT INTO questions (test_id, text, option_a, option_b, option_c, option_d, correct_option, marks, video_id, has_image, image_url, section, feedback, feedback_correct, passage_id)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    [testId, q.text, q.option_a, q.option_b, q.option_c, q.option_d, q.correct_option, q.marks, q.video_id, q.has_image, q.image_url, q.section, q.feedback, q.feedback_correct, passageId]
   );
   if (q.has_image) {
     await query("INSERT INTO question_images (question_id, mime, data) SELECT ?, mime, data FROM question_images WHERE question_id = ?", [r.insertId, q.id]);
@@ -364,12 +365,23 @@ async function copyQuestion(q, testId) {
 // Duplicates a set (settings, questions, answers, feedback, images) as an unpublished draft and opens it.
 // Clones a set row with its questions and images. Lands as a draft unless `published` is set.
 async function cloneSet(src, { title, category, folder, published = false, linked = false }) {
+  await ensurePassages();
   const res = await query(
     "INSERT INTO tests (title, description, duration_seconds, duration_minutes, form_url, category, category_id, folder, is_published, origin_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
     [title.slice(0, 200), src.description, src.duration_seconds, src.duration_minutes, src.form_url, category?.name ?? null, category?.id ?? null, folder, published ? 1 : 0, linked ? (src.origin_id ?? src.id) : null]
   );
   const questions = await query("SELECT * FROM questions WHERE test_id = ? ORDER BY id", [src.id]);
-  for (const q of questions) await copyQuestion(q, res.insertId);
+  const passages = new Map();
+  for (const q of questions) {
+    if (q.passage_id && !passages.has(q.passage_id)) {
+      const { insertId } = await query(
+        "INSERT INTO passages (test_id, instruction, body, has_image, image_url, mime, data) SELECT ?, instruction, body, has_image, image_url, mime, data FROM passages WHERE id = ?",
+        [res.insertId, q.passage_id]
+      );
+      passages.set(q.passage_id, insertId || null);
+    }
+    await copyQuestion(q, res.insertId, passages.get(q.passage_id) ?? null);
+  }
   return res.insertId;
 }
 
@@ -642,19 +654,54 @@ export async function deleteFolder(formData) {
 
 // ---------- admin: questions ----------
 // Validates the posted question fields; returns { error } or the cleaned values. The question text may be empty
-// when there is an image or a video. storedImage: the question already has an image (or is a copy of one that does).
-function questionOf(formData, storedImage) {
+// when there is an image, a video or a passage. storedImage: the question already has an image (or is a copy of one that does).
+function questionOf(formData, storedImage, hasPassage) {
   const correct = String(formData.get("correct") || "");
   const text = String(formData.get("text") || "").trim();
   const opts = OPTS.map((o) => String(formData.get(`option_${o}`) || "").trim());
   const file = formData.get("image");
   const newImage = file?.size > 0 && IMG_TYPES.includes(file.type) && file.size <= IMG_MAX;
   const hasMedia = parseYouTubeId(formData.get("video")) || newImage || (storedImage && !formData.get("remove_image"));
-  if (!text && !hasMedia) return { error: "Enter the question, or add an image or a valid YouTube link." };
+  if (!text && !hasMedia && !hasPassage) return { error: "Enter the question, or add an image or a valid YouTube link." };
   if (!opts[0] || !opts[1]) return { error: "Enter at least two options." };
   if (!OPTS.includes(correct) || !opts[OPTS.indexOf(correct)]) return { error: "Select the correct answer." };
   return { text, opts, correct };
 }
+
+const PASSAGE_IMAGE_ERROR = "The paragraph image must be PNG, JPG, WebP or GIF, max 4 MB.";
+// Reads the passage fields of a question form. Returns undefined when the form has none, null when they are empty,
+// { error }, or { instruction, body, file, removeImage }. storedImage: the passage already has an image.
+function passageOf(formData, storedImage) {
+  if (!formData.get("passage_edit")) return undefined;
+  const instruction = String(formData.get("passage_instruction") || "").trim().slice(0, 1000);
+  const body = String(formData.get("passage_body") || "").trim().slice(0, 15000);
+  const image = formData.get("passage_image");
+  const file = image?.size > 0 ? image : null;
+  if (file && (!IMG_TYPES.includes(file.type) || file.size > IMG_MAX)) return { error: PASSAGE_IMAGE_ERROR };
+  const removeImage = !file && Boolean(formData.get("remove_passage_image"));
+  if (!body && !file && !(storedImage && !removeImage)) {
+    return instruction ? { error: "Add the paragraph or image the instruction is about." } : null;
+  }
+  return { instruction: instruction || null, body: body || null, file, removeImage };
+}
+
+// Creates the passage (no id) or updates it, and returns its id.
+async function savePassage(testId, id, { instruction, body, file, removeImage }) {
+  const row = { instruction, body };
+  if (file) {
+    const url = await uploadImage(file);
+    Object.assign(row, { has_image: 1, image_url: url, mime: url ? null : file.type, data: url ? null : Buffer.from(await file.arrayBuffer()) });
+  } else if (removeImage) {
+    Object.assign(row, { has_image: 0, image_url: null, mime: null, data: null });
+  }
+  if (!id) return (await query("INSERT INTO passages SET ?", [{ test_id: testId, ...row }])).insertId;
+  await query("UPDATE passages SET ? WHERE id = ? AND test_id = ?", [row, id, testId]);
+  return id;
+}
+
+// A passage is removed with its last question.
+const dropEmptyPassage = (id) =>
+  query("DELETE FROM passages WHERE id = ? AND NOT EXISTS (SELECT 1 FROM questions WHERE passage_id = ?)", [id, id]);
 
 // Gives a new question the image of the question it was duplicated from (same set).
 async function copyImage(fromId, toId, testId) {
@@ -664,16 +711,16 @@ async function copyImage(fromId, toId, testId) {
   await query("UPDATE questions SET has_image = 1, image_url = ? WHERE id = ?", [src.image_url, toId]);
 }
 
-async function insertQuestion(testId, { text, opts, correct }, formData) {
+async function insertQuestion(testId, { text, opts, correct }, formData, passageId, section) {
   const res = await query(
-    `INSERT INTO questions (test_id, text, option_a, option_b, option_c, option_d, correct_option, marks, video_id, section, feedback, feedback_correct)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    [testId, text, ...opts, correct, Math.max(1, Number(formData.get("marks")) || 1), parseYouTubeId(formData.get("video")) || null, await sectionOf(formData), feedbackOf(formData), feedbackOf(formData, "feedback_correct")]
+    `INSERT INTO questions (test_id, text, option_a, option_b, option_c, option_d, correct_option, marks, video_id, section, feedback, feedback_correct, passage_id)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    [testId, text, ...opts, correct, Math.max(1, Number(formData.get("marks")) || 1), parseYouTubeId(formData.get("video")) || null, section, feedbackOf(formData), feedbackOf(formData, "feedback_correct"), passageId]
   );
   return res.insertId;
 }
 
-// Adds one typed question to a set and refreshes its page. Returns { ok, imageFailed } or { error }.
+// Adds one typed question to a set and refreshes its page. Returns { ok, passageId, imageFailed } or { error }.
 export async function addQuestion(formData) {
   await requireRole("admin");
   const testId = Number(formData.get("test_id"));
@@ -683,12 +730,19 @@ export async function addQuestion(formData) {
   return res;
 }
 
-// Adds one typed question from the folder menu, to the given set (test_id). An empty folder
-// has no set yet, so without test_id the question goes to a draft set named after the folder, created on first use.
+// Adds one typed question to the given set (test_id). Without test_id (the first question typed from the folder menu)
+// it first creates a new draft set named `title` in that folder.
 // Does not revalidate: a re-render would remount the folder menu and close the pop-up between questions. The caller refreshes when it closes.
 export async function addFolderQuestion(formData) {
   await requireRole("admin");
-  const q = questionOf(formData, Number(formData.get("image_from")) > 0);
+  await ensurePassages();
+  // passage_id: one more question for a passage of this set. Otherwise the form may describe a new passage.
+  const joinId = Number(formData.get("passage_id")) || null;
+  const joined = joinId ? await queryOne("SELECT section FROM questions WHERE passage_id = ? AND test_id = ? LIMIT 1", [joinId, Number(formData.get("test_id"))]) : null;
+  if (joinId && !joined) return { error: "The shared paragraph no longer exists. Start a new question." };
+  const passage = joinId ? null : passageOf(formData);
+  if (passage?.error) return passage;
+  const q = questionOf(formData, Number(formData.get("image_from")) > 0, Boolean(joinId || passage));
   if (q.error) return q;
   if (q.opts.some((o) => o.length > 500)) return { error: "An option can have at most 500 characters." };
   const file = formData.get("image");
@@ -703,17 +757,18 @@ export async function addFolderQuestion(formData) {
     if (!cat) return { error: "Category not found." };
     const folder = String(formData.get("folder") || "").trim().slice(0, 100);
     if (!folder) return { error: "Folder not found." };
-    set = await queryOne("SELECT id, title FROM tests WHERE category_id = ? AND folder = ? AND title = ?", [cat.id, folder, folder]);
-    if (!set) {
-      const seconds = Number(cat.duration_seconds) || 0;
-      const res = await query(
-        "INSERT INTO tests (title, description, duration_seconds, duration_minutes, category, category_id, folder, is_published) VALUES (?, '', ?, ?, ?, ?, ?, 0)",
-        [folder, seconds, Math.ceil(seconds / 60), cat.name, cat.id, folder]
-      );
-      set = { id: res.insertId, title: folder };
-    }
+    const title = String(formData.get("title") || "").trim().slice(0, 200);
+    if (!title) return { error: "Set title is required." };
+    const seconds = Number(cat.duration_seconds) || 0;
+    const res = await query(
+      "INSERT INTO tests (title, description, duration_seconds, duration_minutes, category, category_id, folder, is_published) VALUES (?, '', ?, ?, ?, ?, ?, 0)",
+      [title, seconds, Math.ceil(seconds / 60), cat.name, cat.id, folder]
+    );
+    set = { id: res.insertId, title };
   }
-  const id = await insertQuestion(set.id, q, formData);
+  const section = joined ? joined.section : await sectionOf(formData);
+  const passageId = joinId ?? (passage ? await savePassage(set.id, null, passage) : null);
+  const id = await insertQuestion(set.id, q, formData, passageId, section);
   // The question is already saved here, so report an image failure instead of failing (a retry would add it twice).
   let imageFailed = false;
   try {
@@ -724,29 +779,60 @@ export async function addFolderQuestion(formData) {
     console.error("[addFolderQuestion] image not saved:", e);
     imageFailed = true;
   }
-  return { ok: true, set: { id: set.id, title: set.title }, imageFailed };
+  return { ok: true, set: { id: set.id, title: set.title }, passageId, imageFailed };
 }
 
+// Returns { ok } or { error }. A passage and the section are shared, so changing them changes every question of that passage.
 export async function updateQuestion(formData) {
   await requireRole("admin");
+  await ensurePassages();
   const id = Number(formData.get("id"));
   const testId = Number(formData.get("test_id"));
-  const stored = await queryOne("SELECT has_image FROM questions WHERE id = ? AND test_id = ?", [id, testId]);
-  const { error, text, opts, correct } = questionOf(formData, stored?.has_image);
-  if (error) return;
+  const stored = await queryOne("SELECT has_image, passage_id FROM questions WHERE id = ? AND test_id = ?", [id, testId]);
+  if (!stored) return { error: "This question no longer exists. Reload the page." };
+  const old = stored.passage_id;
+  const shared = old
+    ? await queryOne("SELECT has_image, (SELECT COUNT(*) FROM questions WHERE passage_id = passages.id) AS n FROM passages WHERE id = ?", [old])
+    : null;
+  const passage = passageOf(formData, shared?.has_image);
+  if (passage?.error) return passage;
+  if (passage === null && shared?.n > 1) return { error: `This paragraph is shared by ${shared.n} questions, so it can't be empty.` };
+  const { error, text, opts, correct } = questionOf(formData, stored.has_image, passage === undefined ? old : passage);
+  if (error) return { error };
+  const section = await sectionOf(formData);
+  const passageId = passage === undefined ? old : passage && (await savePassage(testId, old, passage));
   await query(
     `UPDATE questions SET text = ?, option_a = ?, option_b = ?, option_c = ?, option_d = ?,
-            correct_option = ?, marks = ?, video_id = ?, section = ?, feedback = ?, feedback_correct = ? WHERE id = ? AND test_id = ?`,
-    [text, ...opts, correct, Math.max(1, Number(formData.get("marks")) || 1), parseYouTubeId(formData.get("video")) || null, await sectionOf(formData), feedbackOf(formData), feedbackOf(formData, "feedback_correct"), id, testId]
+            correct_option = ?, marks = ?, video_id = ?, section = ?, feedback = ?, feedback_correct = ?, passage_id = ? WHERE id = ? AND test_id = ?`,
+    [text, ...opts, correct, Math.max(1, Number(formData.get("marks")) || 1), parseYouTubeId(formData.get("video")) || null, section, feedbackOf(formData), feedbackOf(formData, "feedback_correct"), passageId, id, testId]
   );
+  if (passageId) await query("UPDATE questions SET section = ? WHERE passage_id = ?", [section, passageId]);
+  if (old && !passageId) await dropEmptyPassage(old);
   await saveImage(id, formData);
   revalidatePath(`/admin/tests/${testId}`);
+  return { ok: true };
 }
 
 export async function deleteQuestion(formData) {
   await requireRole("admin");
-  await query("DELETE FROM questions WHERE id = ?", [Number(formData.get("id"))]);
+  await ensurePassages();
+  const id = Number(formData.get("id"));
+  const q = await queryOne("SELECT passage_id FROM questions WHERE id = ?", [id]);
+  await query("DELETE FROM questions WHERE id = ?", [id]);
+  if (q?.passage_id) await dropEmptyPassage(q.passage_id);
   revalidatePath(`/admin/tests/${Number(formData.get("test_id"))}`);
+}
+
+// Deletes a passage with all its questions.
+export async function deletePassage(formData) {
+  await requireRole("admin");
+  await ensurePassages();
+  const id = Number(formData.get("id"));
+  const testId = Number(formData.get("test_id"));
+  if (!id || !testId) return;
+  await query("DELETE FROM questions WHERE passage_id = ? AND test_id = ?", [id, testId]);
+  await dropEmptyPassage(id);
+  revalidatePath(`/admin/tests/${testId}`);
 }
 
 // ---------- customer: submit ----------

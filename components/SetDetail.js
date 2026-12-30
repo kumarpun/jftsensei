@@ -3,9 +3,12 @@ import { notFound } from "next/navigation";
 import { query, queryOne } from "@/lib/db";
 import { deleteQuestion } from "@/app/actions";
 import AddQuestionPanel from "@/components/AddQuestionPanel";
+import AddToPassageButton from "@/components/AddToPassageButton";
 import { formatDuration } from "@/lib/duration";
 import { getSections } from "@/lib/sectionList";
-import { groupBySection } from "@/lib/sections";
+import { ensurePassages, withPassages } from "@/lib/passages";
+import { groupBySection, subLetter, toItems } from "@/lib/sections";
+import DeletePassageButton from "@/components/DeletePassageButton";
 import DuplicateQuestionButton from "@/components/DuplicateQuestionButton";
 import EditQuestionButton from "@/components/EditQuestionButton";
 import SectionFilter from "@/components/SectionFilter";
@@ -17,11 +20,15 @@ export default async function SetDetail({ id, popup = false }) {
   const test = await queryOne("SELECT * FROM tests WHERE id = ?", [Number(id)]);
   const sections = await getSections();
   if (!test) notFound();
-  const questions = groupBySection(await query("SELECT * FROM questions WHERE test_id = ? ORDER BY id", [test.id]));
+  await ensurePassages();
+  const questions = await withPassages(groupBySection(await query("SELECT * FROM questions WHERE test_id = ? ORDER BY id", [test.id])));
   // With sections, each one gets a heading and its numbers start at 1, as in the test itself.
   const hasSections = questions.some((q) => q.section);
   const jumps = questions.filter((q, i) => i === 0 || (q.section || "") !== (questions[i - 1].section || "")).map((q) => ({ id: q.id, section: q.section || "", name: q.section || "No section" }));
-  const inSection = (q) => questions.filter((x) => (x.section || "") === (q.section || ""));
+  // One card per number: a question, or all questions of one shared passage.
+  const items = toItems(questions).map((item) => ({ item, section: item[0].section || "", passage: item[0].passage }));
+  const inSection = (section) => items.filter((x) => !hasSections || x.section === section);
+  const passages = items.filter((x) => x.passage).map((x) => ({ id: x.passage.id, number: inSection(x.section).indexOf(x) + 1, count: x.item.length, section: x.section }));
 
   return (
     <>
@@ -36,67 +43,105 @@ export default async function SetDetail({ id, popup = false }) {
         </div>
       )}
 
-      <AddQuestionPanel testId={test.id} formUrl={test.form_url} sections={sections} count={questions.length} jumps={jumps}>
-      {questions.map((q, index) => {
-        const group = hasSections ? inSection(q) : questions;
-        const i = hasSections ? group.indexOf(q) : index;
+      <AddQuestionPanel testId={test.id} formUrl={test.form_url} sections={sections} count={questions.length} jumps={jumps} passages={passages}>
+      {items.map((x) => {
+        const { item, section, passage } = x;
+        const group = inSection(section);
+        const number = group.indexOf(x) + 1;
+        const total = group.reduce((n, g) => n + g.item.length, 0);
+        const q = item[0];
         return (
-        <SectionFilter key={q.id} section={q.section || ""}>
-        {hasSections && i === 0 && (
+        <SectionFilter key={q.id} section={section}>
+        {hasSections && number === 1 && (
           <h3 className="q-section" id={`section-${q.id}`}>
             {q.section || "No section"}
-            <span className="badge">{group.length} question{group.length > 1 ? "s" : ""}</span>
+            <span className="badge">{total !== group.length && `${group.length} number${group.length > 1 ? "s" : ""} · `}{total} question{total > 1 ? "s" : ""}</span>
           </h3>
         )}
-        <div className="card" id={`q-${q.id}`}>
-          <div className="q-head">
-            <span className="q-num">{i + 1}</span>
-            <div className="q-text">{q.text}</div>
-            <div className="q-tags">
-              {q.section && <span className="badge">{q.section}</span>}
-              <span className="badge">{q.marks} mark{q.marks > 1 ? "s" : ""}</span>
+        {passage ? (
+          <div className="card">
+            <div className="q-head">
+              <span className="q-num">{number}</span>
+              <div className="q-text">{passage.instruction}</div>
+              {q.section && <div className="q-tags"><span className="badge">{q.section}</span></div>}
             </div>
-          </div>
-          {(q.has_image || q.video_id) && (
-            <div className="admin-media">
-            {q.has_image ? (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img className="exam-img admin-q-img" src={q.image_url || `/img/q/${q.id}`} alt={`Illustration for question ${i + 1}`} loading="lazy" />
-            ) : null}
-            {q.video_id && (
-              <div className="video">
-                <iframe
-                  src={`https://www.youtube-nocookie.com/embed/${q.video_id}`}
-                  title={`Video for question ${i + 1}`}
-                  allow="encrypted-media; picture-in-picture"
-                  allowFullScreen
-                  loading="lazy"
-                />
+            {passage.body && <div className="passage">{passage.body}</div>}
+            {passage.image && (
+              <div className="admin-media">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img className="exam-img admin-q-img" src={passage.image} alt={`Illustration for question ${number}`} loading="lazy" />
               </div>
             )}
-            </div>
-          )}
-          <ul className="q-admin-opts">
-            {["A", "B", "C", "D"].filter((o) => q[`option_${o.toLowerCase()}`]).map((o) => (
-              <li key={o} className={q.correct_option === o ? "good" : ""}>
-                {o}. {q[`option_${o.toLowerCase()}`]}{q.correct_option === o && " ✓"}
-              </li>
+            {item.map((s, n) => (
+              <div className="q-sub" id={`q-${s.id}`} key={s.id}>
+                <Question q={s} testId={test.id} sections={sections} badge={`(${subLetter(n)})`} number={`${number} (${subLetter(n)})`} passageCount={item.length} />
+              </div>
             ))}
-          </ul>
-          <div className="row" style={{ gap: 8 }}>
-            <EditQuestionButton sections={sections} q={q} testId={test.id} number={i + 1} />
-            <DuplicateQuestionButton q={q} />
-            <form action={deleteQuestion}>
-              <input type="hidden" name="id" value={q.id} />
-              <input type="hidden" name="test_id" value={test.id} />
-              <button className="sm danger">Delete</button>
-            </form>
+            <div className="q-sub row between">
+              <AddToPassageButton passageId={passage.id} />
+              <DeletePassageButton passageId={passage.id} testId={test.id} number={number} count={item.length} />
+            </div>
           </div>
-        </div>
+        ) : (
+          <div className="card" id={`q-${q.id}`}>
+            <Question q={q} testId={test.id} sections={sections} badge={number} number={number} showSection />
+          </div>
+        )}
         </SectionFilter>
         );
       })}
       </AddQuestionPanel>
+    </>
+  );
+}
+
+// One question with its buttons. badge: the number in the circle; number: the full one, for labels.
+function Question({ q, testId, sections, badge, number, passageCount, showSection }) {
+  return (
+    <>
+      <div className="q-head">
+        <span className="q-num">{badge}</span>
+        <div className="q-text">{q.text}</div>
+        <div className="q-tags">
+          {showSection && q.section && <span className="badge">{q.section}</span>}
+          <span className="badge">{q.marks} mark{q.marks > 1 ? "s" : ""}</span>
+        </div>
+      </div>
+      {(q.has_image || q.video_id) && (
+        <div className="admin-media">
+        {q.has_image ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img className="exam-img admin-q-img" src={q.image_url || `/img/q/${q.id}`} alt={`Illustration for question ${number}`} loading="lazy" />
+        ) : null}
+        {q.video_id && (
+          <div className="video">
+            <iframe
+              src={`https://www.youtube-nocookie.com/embed/${q.video_id}`}
+              title={`Video for question ${number}`}
+              allow="encrypted-media; picture-in-picture"
+              allowFullScreen
+              loading="lazy"
+            />
+          </div>
+        )}
+        </div>
+      )}
+      <ul className="q-admin-opts">
+        {["A", "B", "C", "D"].filter((o) => q[`option_${o.toLowerCase()}`]).map((o) => (
+          <li key={o} className={q.correct_option === o ? "good" : ""}>
+            {o}. {q[`option_${o.toLowerCase()}`]}{q.correct_option === o && " ✓"}
+          </li>
+        ))}
+      </ul>
+      <div className="row" style={{ gap: 8 }}>
+        <EditQuestionButton sections={sections} q={q} testId={testId} number={number} passageCount={passageCount} />
+        <DuplicateQuestionButton q={q} />
+        <form action={deleteQuestion}>
+          <input type="hidden" name="id" value={q.id} />
+          <input type="hidden" name="test_id" value={testId} />
+          <button className="sm danger">Delete</button>
+        </form>
+      </div>
     </>
   );
 }

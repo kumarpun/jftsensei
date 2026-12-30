@@ -5,8 +5,10 @@ import { updateQuestion } from "@/app/actions";
 import QuestionFields from "@/components/QuestionFields";
 
 // Edits a question in a popup so the page keeps its scroll position and the admin stays on the same question.
-export default function EditQuestionButton({ q, testId, number, sections }) {
+// passageCount: how many questions share this question's passage.
+export default function EditQuestionButton({ q, testId, number, sections, passageCount }) {
   const [open, setOpen] = useState(false);
+  const [error, setError] = useState(null);
   const [pending, start] = useTransition();
 
   useEffect(() => {
@@ -22,9 +24,23 @@ export default function EditQuestionButton({ q, testId, number, sections }) {
     };
   }, [open]);
 
-  function save(formData) {
+  // onSubmit instead of a form action: React resets action forms even when the save fails, which would lose the edits.
+  function save(e) {
+    e.preventDefault();
+    if (pending) return;
+    const data = new FormData(e.currentTarget);
+    setError(null);
     start(async () => {
-      await updateQuestion(formData);
+      let res;
+      try {
+        res = await updateQuestion(data);
+      } catch {
+        res = { error: "Could not confirm the save. Check the question before trying again." };
+      }
+      if (!res?.ok) {
+        setError(res?.error || "Could not save the question.");
+        return;
+      }
       // As a transition, so the popup closes together with the updated list, not over the old one.
       start(() => setOpen(false));
     });
@@ -32,14 +48,15 @@ export default function EditQuestionButton({ q, testId, number, sections }) {
 
   return (
     <>
-      <button type="button" className="sm" onClick={() => setOpen(true)}>Edit</button>
+      <button type="button" className="sm" onClick={() => { setError(null); setOpen(true); }}>Edit</button>
       {open && (
         <div className="modal-backdrop edit-backdrop" role="dialog" aria-modal="true" aria-labelledby={`eq-${q.id}`} onMouseDown={(e) => e.target === e.currentTarget && setOpen(false)}>
-          <form action={save} className="edit-modal stack">
+          <form onSubmit={save} className="edit-modal stack">
             <h3 id={`eq-${q.id}`}>Edit question {number}</h3>
             <input type="hidden" name="id" value={q.id} />
             <input type="hidden" name="test_id" value={testId} />
-            <QuestionFields q={q} sections={sections} />
+            <QuestionFields q={q} sections={sections} passage={q.passage} passageCount={passageCount} />
+            {error && <div className="error" role="alert">{error}</div>}
             <div className="row">
               <button className="primary" disabled={pending}>{pending ? "Saving…" : "Save changes"}</button>
               <button type="button" onClick={() => setOpen(false)} disabled={pending}>Cancel</button>

@@ -1,13 +1,17 @@
 "use client";
 
-import { useEffect, useState, useTransition } from "react";
+import { useContext, useEffect, useState, useTransition } from "react";
 import { updateQuestion } from "@/app/actions";
+import { DuplicateContext } from "@/components/AddQuestionPanel";
 import QuestionFields from "@/components/QuestionFields";
+import { subLetter } from "@/lib/sections";
 
 // Edits a question in a popup so the page keeps its scroll position and the admin stays on the same question.
 // passageCount: how many questions share this question's passage.
 export default function EditQuestionButton({ q, testId, number, sections, passageCount }) {
+  const { addTo } = useContext(DuplicateContext);
   const [open, setOpen] = useState(false);
+  const [hasPassage, setHasPassage] = useState(false); // the form has a shared paragraph, so its number can get more questions
   const [error, setError] = useState(null);
   const [pending, start] = useTransition();
 
@@ -29,6 +33,7 @@ export default function EditQuestionButton({ q, testId, number, sections, passag
     e.preventDefault();
     if (pending) return;
     const data = new FormData(e.currentTarget);
+    const addNext = e.nativeEvent.submitter?.value === "next";
     setError(null);
     start(async () => {
       let res;
@@ -42,7 +47,10 @@ export default function EditQuestionButton({ q, testId, number, sections, passag
         return;
       }
       // As a transition, so the popup closes together with the updated list, not over the old one.
-      start(() => setOpen(false));
+      start(() => {
+        setOpen(false);
+        if (addNext && res.passageId) addTo(res.passageId);
+      });
     });
   }
 
@@ -55,10 +63,11 @@ export default function EditQuestionButton({ q, testId, number, sections, passag
             <h3 id={`eq-${q.id}`}>Edit question {number}</h3>
             <input type="hidden" name="id" value={q.id} />
             <input type="hidden" name="test_id" value={testId} />
-            <QuestionFields q={q} sections={sections} passage={q.passage} passageCount={passageCount} />
+            <QuestionFields q={q} sections={sections} passage={q.passage} passageCount={passageCount} onPassage={setHasPassage} />
             {error && <div className="error" role="alert">{error}</div>}
             <div className="row">
               <button className="primary" disabled={pending}>{pending ? "Saving…" : "Save changes"}</button>
+              {hasPassage && <button value="next" disabled={pending}>Save and add ({subLetter(passageCount ?? 1)})</button>}
               <button type="button" onClick={() => setOpen(false)} disabled={pending}>Cancel</button>
             </div>
           </form>

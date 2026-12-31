@@ -13,6 +13,7 @@ export default function FolderQuestionForm({ category, folder, sections: initial
   const router = useRouter();
   const [sections, setSections] = useState(initialSections);
   const [set, setSet] = useState(null); // { id, title }: the new set, once the first question is saved
+  const [lastSection, setLastSection] = useState(""); // the next question starts with the section of the last one
   const [saved, setSaved] = useState(0);
   const [joined, setJoined] = useState(null); // { id, count }: the shared paragraph the next question is for, and its questions so far
   const [msg, setMsg] = useState(null);
@@ -55,6 +56,7 @@ export default function FolderQuestionForm({ category, folder, sections: initial
       setSet(res.set);
       const added = String(data.get("section_new") || "").trim();
       if (added) setSections((l) => (l.includes(added) ? l : [...l, added]));
+      if (data.has("section")) setLastSection(added || data.get("section"));
       setJoined(res.passageId ? { id: res.passageId, count: (joined?.count ?? 0) + 1 } : null);
       setSaved((n) => n + 1); // also remounts the fields, empty, for the next question
       setMsg(res.imageFailed
@@ -80,11 +82,11 @@ export default function FolderQuestionForm({ category, folder, sections: initial
         {joined && (
           <div className="passage-join">
             <input type="hidden" name="passage_id" value={joined.id} />
-            <span>Question ({subLetter(joined.count)}) of the shared paragraph</span>
-            <button type="button" className="sm" disabled={pending} onClick={() => setJoined(null)}>Start a new question instead</button>
+            <span><b>Question ({subLetter(joined.count)})</b>, same paragraph</span>
+            <button type="button" className="sm" disabled={pending} onClick={() => setJoined(null)}>New number instead</button>
           </div>
         )}
-        <QuestionFields key={saved} sections={sections} passage={null} joined={Boolean(joined)} />
+        <QuestionFields key={saved} sections={sections} passage={null} joined={Boolean(joined)} defaultSection={lastSection} />
         {msg && <div className={`toast ${msg.bad ? "bad" : "ok"}`} role={msg.bad ? "alert" : "status"} style={{ position: "static" }}>{msg.text}</div>}
         <div className="row">
           <button className="primary" disabled={pending}>{pending ? "Saving…" : "Save question"}</button>

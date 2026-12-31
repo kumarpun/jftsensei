@@ -375,7 +375,7 @@ async function cloneSet(src, { title, category, folder, published = false, linke
   for (const q of questions) {
     if (q.passage_id && !passages.has(q.passage_id)) {
       const { insertId } = await query(
-        "INSERT INTO passages (test_id, instruction, body, has_image, image_url, mime, data) SELECT ?, instruction, body, has_image, image_url, mime, data FROM passages WHERE id = ?",
+        "INSERT INTO passages (test_id, instruction, body, has_image, image_url, mime, data, video_id) SELECT ?, instruction, body, has_image, image_url, mime, data, video_id FROM passages WHERE id = ?",
         [res.insertId, q.passage_id]
       );
       passages.set(q.passage_id, insertId || null);
@@ -670,24 +670,27 @@ function questionOf(formData, storedImage, hasPassage) {
 
 const PASSAGE_IMAGE_ERROR = "The paragraph image must be PNG, JPG, WebP or GIF, max 4 MB.";
 // Reads the passage fields of a question form. Returns undefined when the form has none, null when they are empty,
-// { error }, or { instruction, body, file, removeImage }. storedImage: the passage already has an image.
+// { error }, or { instruction, body, videoId, file, removeImage }. storedImage: the passage already has an image.
 function passageOf(formData, storedImage) {
   if (!formData.get("passage_edit")) return undefined;
   const instruction = String(formData.get("passage_instruction") || "").trim().slice(0, 1000);
   const body = String(formData.get("passage_body") || "").trim().slice(0, 15000);
+  const video = String(formData.get("passage_video") || "").trim();
+  const videoId = parseYouTubeId(video);
+  if (video && !videoId) return { error: "The paragraph video must be a valid YouTube link." };
   const image = formData.get("passage_image");
   const file = image?.size > 0 ? image : null;
   if (file && (!IMG_TYPES.includes(file.type) || file.size > IMG_MAX)) return { error: PASSAGE_IMAGE_ERROR };
   const removeImage = !file && Boolean(formData.get("remove_passage_image"));
-  if (!body && !file && !(storedImage && !removeImage)) {
-    return instruction ? { error: "Add the paragraph or image the instruction is about." } : null;
+  if (!body && !videoId && !file && !(storedImage && !removeImage)) {
+    return instruction ? { error: "Add the paragraph, image or video the instruction is about." } : null;
   }
-  return { instruction: instruction || null, body: body || null, file, removeImage };
+  return { instruction: instruction || null, body: body || null, videoId: videoId || null, file, removeImage };
 }
 
 // Creates the passage (no id) or updates it, and returns its id.
-async function savePassage(testId, id, { instruction, body, file, removeImage }) {
-  const row = { instruction, body };
+async function savePassage(testId, id, { instruction, body, videoId, file, removeImage }) {
+  const row = { instruction, body, video_id: videoId };
   if (file) {
     const url = await uploadImage(file);
     Object.assign(row, { has_image: 1, image_url: url, mime: url ? null : file.type, data: url ? null : Buffer.from(await file.arrayBuffer()) });
@@ -782,7 +785,7 @@ export async function addFolderQuestion(formData) {
   return { ok: true, set: { id: set.id, title: set.title }, passageId, imageFailed };
 }
 
-// Returns { ok } or { error }. A passage and the section are shared, so changing them changes every question of that passage.
+// Returns { ok, passageId } or { error }. A passage and the section are shared, so changing them changes every question of that passage.
 export async function updateQuestion(formData) {
   await requireRole("admin");
   await ensurePassages();
@@ -810,7 +813,7 @@ export async function updateQuestion(formData) {
   if (old && !passageId) await dropEmptyPassage(old);
   await saveImage(id, formData);
   revalidatePath(`/admin/tests/${testId}`);
-  return { ok: true };
+  return { ok: true, passageId };
 }
 
 export async function deleteQuestion(formData) {

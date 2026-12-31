@@ -60,7 +60,7 @@ CREATE TABLE IF NOT EXISTS question_images (
   data MEDIUMBLOB NOT NULL,
   FOREIGN KEY (question_id) REFERENCES questions(id) ON DELETE CASCADE
 );
--- A paragraph and/or image shared by several questions (questions.passage_id).
+-- A paragraph, image and/or YouTube video shared by several questions (questions.passage_id).
 CREATE TABLE IF NOT EXISTS passages (
   id INT AUTO_INCREMENT PRIMARY KEY,
   test_id INT NOT NULL,
@@ -70,6 +70,7 @@ CREATE TABLE IF NOT EXISTS passages (
   image_url VARCHAR(500) NULL,
   mime VARCHAR(50) NULL,
   data MEDIUMBLOB NULL,
+  video_id VARCHAR(20) NULL,
   FOREIGN KEY (test_id) REFERENCES tests(id) ON DELETE CASCADE
 );
 CREATE TABLE IF NOT EXISTS packages (
@@ -193,6 +194,10 @@ const [hasPassage] = await conn.query(
   "SELECT 1 FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = 'questions' AND column_name = 'passage_id'"
 );
 if (hasPassage.length === 0) await conn.query("ALTER TABLE questions ADD COLUMN passage_id INT NULL");
+const [passageVideo] = await conn.query(
+  "SELECT 1 FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = 'passages' AND column_name = 'video_id'"
+);
+if (passageVideo.length === 0) await conn.query("ALTER TABLE passages ADD COLUMN video_id VARCHAR(20) NULL");
 
 // Category-level default price: sets made paid inside a category use it.
 for (const [col, ddl] of [["price", "DECIMAL(10,2) NULL"], ["original_price", "DECIMAL(10,2) NULL"], ["days", "INT NULL"], ["duration_seconds", "INT NULL"], ["pass_mark", "INT NULL"], ["pass_unit", "VARCHAR(10) NULL"], ["pass_levels", "TEXT NULL"], ["position", "INT NOT NULL DEFAULT 0"], ["sub_name", "VARCHAR(100) NULL"], ["link_id", "VARCHAR(36) NULL"], ["link_rank", "INT NOT NULL DEFAULT 0"]]) {

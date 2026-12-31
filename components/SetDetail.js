@@ -13,6 +13,7 @@ import DuplicateQuestionButton from "@/components/DuplicateQuestionButton";
 import EditQuestionButton from "@/components/EditQuestionButton";
 import SectionFilter from "@/components/SectionFilter";
 import { requireRole } from "@/lib/session";
+import YouTubeVideo from "@/components/YouTubeVideo";
 
 // Everything about one set and its questions. Used by the full page and by the pop-up over the admin list.
 export default async function SetDetail({ id, popup = false }) {
@@ -25,6 +26,7 @@ export default async function SetDetail({ id, popup = false }) {
   // With sections, each one gets a heading and its numbers start at 1, as in the test itself.
   const hasSections = questions.some((q) => q.section);
   const jumps = questions.filter((q, i) => i === 0 || (q.section || "") !== (questions[i - 1].section || "")).map((q) => ({ id: q.id, section: q.section || "", name: q.section || "No section" }));
+  const totalMarks = questions.reduce((n, q) => n + Number(q.marks), 0);
   // One card per number: a question, or all questions of one shared passage.
   const items = toItems(questions).map((item) => ({ item, section: item[0].section || "", passage: item[0].passage }));
   const inSection = (section) => items.filter((x) => !hasSections || x.section === section);
@@ -43,7 +45,7 @@ export default async function SetDetail({ id, popup = false }) {
         </div>
       )}
 
-      <AddQuestionPanel testId={test.id} formUrl={test.form_url} sections={sections} count={questions.length} jumps={jumps} passages={passages}>
+      <AddQuestionPanel testId={test.id} formUrl={test.form_url} sections={sections} count={questions.length} totalMarks={totalMarks} jumps={jumps} passages={passages}>
       {items.map((x) => {
         const { item, section, passage } = x;
         const group = inSection(section);
@@ -66,10 +68,13 @@ export default async function SetDetail({ id, popup = false }) {
               {q.section && <div className="q-tags"><span className="badge">{q.section}</span></div>}
             </div>
             {passage.body && <div className="passage">{passage.body}</div>}
-            {passage.image && (
+            {(passage.image || passage.videoId) && (
               <div className="admin-media">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img className="exam-img admin-q-img" src={passage.image} alt={`Illustration for question ${number}`} loading="lazy" />
+                {passage.image && (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img className="exam-img admin-q-img" src={passage.image} alt={`Illustration for question ${number}`} loading="lazy" />
+                )}
+                {passage.videoId && <YouTubeVideo id={passage.videoId} title={`Shared video for question ${number}`} />}
               </div>
             )}
             {item.map((s, n) => (
@@ -113,17 +118,7 @@ function Question({ q, testId, sections, badge, number, passageCount, showSectio
           // eslint-disable-next-line @next/next/no-img-element
           <img className="exam-img admin-q-img" src={q.image_url || `/img/q/${q.id}`} alt={`Illustration for question ${number}`} loading="lazy" />
         ) : null}
-        {q.video_id && (
-          <div className="video">
-            <iframe
-              src={`https://www.youtube-nocookie.com/embed/${q.video_id}`}
-              title={`Video for question ${number}`}
-              allow="encrypted-media; picture-in-picture"
-              allowFullScreen
-              loading="lazy"
-            />
-          </div>
-        )}
+        {q.video_id && <YouTubeVideo id={q.video_id} title={`Video for question ${number}`} />}
         </div>
       )}
       <ul className="q-admin-opts">

@@ -1,3 +1,4 @@
+import { Fragment } from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { query, queryOne } from "@/lib/db";
@@ -5,6 +6,7 @@ import { ensurePassMark, isPassed, levelOf, passMarkLabel, PASS_RULES_SQL } from
 import { ensurePassages, withPassages } from "@/lib/passages";
 import { groupBySection, subLetter, toItems } from "@/lib/sections";
 import { requireRole } from "@/lib/session";
+import YouTubeVideo from "@/components/YouTubeVideo";
 
 const COLORS = ["var(--primary)", "#4f7fd8", "var(--primary-hover)", "#7fa8f0", "#2f4f9e"];
 
@@ -43,6 +45,9 @@ export default async function ResultDetail({ params }) {
   const sections = answers.some((a) => a.section)
     ? [...bySection.values()].map((t) => ({ ...t, pct: t.total ? (t.got / t.total) * 100 : 0 }))
     : [];
+  const items = toItems(answers);
+  // Numbers start at 1 in each section, as in the test itself. Without sections they count straight through.
+  const sectionStart = (item) => items.findIndex((x) => (x[0].section || "") === (item[0].section || ""));
 
   return (
     <>
@@ -79,29 +84,35 @@ export default async function ResultDetail({ params }) {
       </div>
 
       <h2 style={{ margin: "24px 0 12px" }}>Review</h2>
-      {toItems(answers).map((item, i) => {
+      {items.map((item, i) => {
         const passage = item[0].passage;
+        const start = sectionStart(item);
+        const number = i - start + 1;
         return (
-          <div className="card" key={item[0].qid}>
+          <Fragment key={item[0].qid}>
+          {sections.length > 0 && i === start && <h3 className="q-section">{item[0].section || "General"}</h3>}
+          <div className="card">
             {passage && (
               <>
                 <div className="q-head">
-                  <span className="q-num">{i + 1}</span>
+                  <span className="q-num">{number}</span>
                   <div className="q-text">{passage.instruction}</div>
                 </div>
                 {passage.body && <div className="passage">{passage.body}</div>}
                 {passage.image && (
                   // eslint-disable-next-line @next/next/no-img-element
-                  <img className="exam-img" src={passage.image} alt={`Illustration for question ${i + 1}`} />
+                  <img className="exam-img" src={passage.image} alt={`Illustration for question ${number}`} />
                 )}
+                {passage.videoId && <YouTubeVideo id={passage.videoId} title={`Shared video for question ${number}`} />}
               </>
             )}
             {item.map((a, n) => (
               <div className={passage ? "q-sub" : undefined} key={a.qid}>
-                <Answer a={a} number={passage ? (item.length > 1 ? `(${subLetter(n)})` : null) : i + 1} label={item.length > 1 ? `${i + 1} (${subLetter(n)})` : i + 1} />
+                <Answer a={a} number={passage ? (item.length > 1 ? `(${subLetter(n)})` : null) : number} label={item.length > 1 ? `${number} (${subLetter(n)})` : number} />
               </div>
             ))}
           </div>
+          </Fragment>
         );
       })}
     </>

@@ -23,7 +23,6 @@ export const GET = route(async ({ user, params }) => {
       options: { A: q.option_a, B: q.option_b, C: q.option_c, D: q.option_d },
       marks: q.marks,
       section: q.section,
-      videoId: q.video_id,
     })),
   });
 });

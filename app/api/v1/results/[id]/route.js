@@ -53,7 +53,6 @@ export const GET = route(async ({ user, params }) => {
       correctOption: r.correct_option,
       isCorrect: Boolean(r.is_correct),
       section: r.section,
-      videoId: r.video_id,
       feedback: r.is_correct ? r.feedback_correct : r.feedback,
     })),
   });

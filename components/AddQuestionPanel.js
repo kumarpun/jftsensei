@@ -21,7 +21,7 @@ const LINK_ICON = (
 // Adds questions one after another, like Google Forms: after a save the form stays open, empty, for the next one.
 // An empty set also offers the other ways to add content. This stays mounted when the first question arrives, so the form does not close.
 // passages: [{ id, number, count, section }] of the set's shared paragraphs.
-export default function AddQuestionPanel({ testId, formUrl, sections, count, jumps, passages, children }) {
+export default function AddQuestionPanel({ testId, formUrl, sections, count, totalMarks, jumps, passages, children }) {
   const [open, setOpen] = useState(false);
   const [fields, setFields] = useState({ key: 0, q: null, passageId: null }); // a new key remounts the fields; q is the question being duplicated, if any; passageId is the shared paragraph the question is for
   const joined = passages.find((p) => p.id === fields.passageId);
@@ -29,6 +29,7 @@ export default function AddQuestionPanel({ testId, formUrl, sections, count, jum
   const [pending, start] = useTransition();
   const [picked, setPicked] = useState(null); // section to show; null is all
   const shown = jumps.length > 1 && jumps.some((s) => s.section === picked) ? picked : null; // back to all when the picked section has no questions left
+  const [lastSection, setLastSection] = useState(""); // the next new question starts with the section of the last one
   const form = useRef(null);
   const dirty = useRef(false); // something was typed since the fields were last filled or emptied
   const focusAfter = useRef(null); // question count before the save; the form is focused once the new card is on the page
@@ -112,6 +113,7 @@ export default function AddQuestionPanel({ testId, formUrl, sections, count, jum
         return;
       }
       focusAfter.current = count;
+      if (data.has("section")) setLastSection(String(data.get("section_new") || "").trim() || data.get("section"));
       if ((fields.passageId ? joined?.section : data.get("section")) !== shown) setPicked(null); // the new question is in another section: show it too
       setOpen(true);
       fill(null, res.passageId); // empty fields for the next question, about the same paragraph if there is one
@@ -128,11 +130,11 @@ export default function AddQuestionPanel({ testId, formUrl, sections, count, jum
       {fields.passageId && (
         <div className="passage-join">
           <input type="hidden" name="passage_id" value={fields.passageId} />
-          <span>{joined ? <>Question ({subLetter(joined.count)}) of the shared paragraph in <b>number {joined.number}{joined.section && `, ${joined.section}`}</b></> : "Next question of the shared paragraph"}</span>
-          <button type="button" className="sm" disabled={pending} onClick={() => setFields((f) => ({ ...f, passageId: null }))}>Start a new question instead</button>
+          <span>{joined ? <><b>Number {joined.number} – question ({subLetter(joined.count)})</b>, same paragraph</> : "Next question, same paragraph"}</span>
+          <button type="button" className="sm" disabled={pending} onClick={() => setFields((f) => ({ ...f, passageId: null }))}>New number instead</button>
         </div>
       )}
-      <QuestionFields key={fields.key} q={fields.q} sections={sections} passage={null} joined={Boolean(fields.passageId)} />
+      <QuestionFields key={fields.key} q={fields.q} sections={sections} passage={null} joined={Boolean(fields.passageId)} defaultSection={shown ?? joined?.section ?? lastSection} />
       {msg && <div className={msg.bad ? "error" : "notice"} role={msg.bad ? "alert" : "status"}>{msg.text}</div>}
       <div className="row">
         <button className="primary" disabled={pending}>{pending ? "Adding…" : "Add question"}</button>
@@ -161,6 +163,7 @@ export default function AddQuestionPanel({ testId, formUrl, sections, count, jum
     <DuplicateContext value={{ duplicate, addTo, pending }}>
       <div className="set-head">
         <h2>Questions</h2>
+        <span className="badge set-total">Total marks: {totalMarks}</span>
         <button type="button" className="primary" onClick={addNew}>+ Add question</button>
         {jumps.length > 1 && (
           <nav className="q-jump" aria-label="Show section">

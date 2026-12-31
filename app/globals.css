@@ -417,7 +417,15 @@ tbody tr:hover { background: var(--surface-2); }
 .passage { margin: 14px 0 0; padding: 14px 16px; border: 1px solid var(--text); background: var(--surface); line-height: 1.7; white-space: pre-wrap; overflow-wrap: anywhere; }
 .q-sub { margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--border); }
 .passage-fields { margin: 0; padding: 12px; border: 1px solid var(--border); border-radius: 12px; }
-.passage-fields legend { padding: 0 6px; font-weight: 600; }
+/* optional parts of a question form, opened by small buttons */
+.q-extras { display: flex; flex-wrap: wrap; gap: 8px; }
+.q-extras .file-btn { position: relative; display: inline-flex; flex-direction: row; align-items: center; min-height: 32px; padding: 5px 10px; font-size: 13px; color: var(--text); background: var(--surface); border: 1px solid var(--border); border-radius: 10px; cursor: pointer; }
+.q-extras .file-btn:hover { background: var(--surface-2); }
+.q-extras .file-btn:focus-within { outline: 2px solid var(--primary); outline-offset: 2px; }
+.q-extras .file-btn input { position: absolute; inset: 0; width: 100%; height: 100%; min-height: 0; padding: 0; opacity: 0; cursor: pointer; }
+.q-video { display: flex; align-items: flex-end; gap: 4px; }
+.q-video label { flex: 1; }
+.q-video .opt-del { padding-bottom: 10px; }
 .passage-join { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 12px; border-radius: 10px; background: var(--primary-soft); }
 
 /* result card */
@@ -527,8 +535,6 @@ button.tab { background: none; border-top: 0; border-left: 0; border-right: 0; f
 .edit-modal .stack { gap: 4px; }
 .edit-modal .opt-row { gap: 8px; padding: 0 8px; }
 .edit-modal .opt-row > input:not([type="radio"]) { padding: 4px 8px; font-size: 14px; min-height: 0; }
-.two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-@media (max-width: 700px) { .two-col { grid-template-columns: 1fr; } }
 .opt-del { background: none; border: 0; min-height: 0; padding: 0 6px; font-size: 22px; line-height: 1; color: var(--muted); }
 .opt-del:hover { background: none; color: var(--danger); }
 .fb-backdrop { z-index: 110; }
@@ -871,6 +877,7 @@ html:has(.set-popup) { overflow: hidden; }
 /* Frozen "Questions" header of a set: under the top bar on the full page, at the top edge (beside ✕) in the pop-up. */
 .set-head { position: sticky; top: 64px; z-index: 10; display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 66px; margin-bottom: 12px; background: var(--bg); border-bottom: 1px solid var(--border); }
 .set-head h2 { margin: 0; }
+.set-total { margin-left: auto; white-space: nowrap; }
 .set-head ~ .card { scroll-margin-top: 142px; }
 .set-popup-body:has(.set-head) { padding-top: 0; }
 .set-popup .set-head { top: 0; margin: 0 -20px 12px; padding: 0 68px 0 20px; }
@@ -880,6 +887,12 @@ html:has(.set-popup) { overflow: hidden; }
 .set-head:has(.q-jump) h2 { line-height: 66px; }
 .q-jump { flex: 0 0 100%; display: flex; gap: 8px; height: 46px; padding-top: 2px; overflow-x: auto; scrollbar-width: none; }
 .q-jump button { flex-shrink: 0; align-self: flex-start; }
+/* Phones have no room beside the button: the total goes under the title, inside the same 66px. */
+@media (max-width: 600px) {
+  .set-head h2, .set-head:has(.q-jump) h2 { line-height: 46px; padding-bottom: 20px; }
+  :root .set-head .badge.set-total { position: absolute; left: 0; top: 37px; padding: 0; border: 0; background: none; }
+  .set-popup .set-head .badge.set-total { left: 20px; }
+}
 .set-head:has(.q-jump) ~ :is(.card, .q-section) { scroll-margin-top: 188px; }
 .set-popup .set-head:has(.q-jump) ~ :is(.card, .q-section) { scroll-margin-top: 124px; }
 @media (max-width: 860px) {

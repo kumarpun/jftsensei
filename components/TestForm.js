@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import BuyIcon from "@/components/BuyIcon";
 import { subLetter, toItems } from "@/lib/sections";
+import YouTubeVideo from "@/components/YouTubeVideo";
 
 const SECTION_SIZE = 12;
 const OPTIONS = ["A", "B", "C", "D"];
@@ -139,23 +140,14 @@ export default function TestForm({ action, testId, title, candidate, seconds, qu
                 {passage?.instruction && <div className="exam-instruction">{passage.instruction}</div>}
                 {passage?.body && <div className="passage">{passage.body}</div>}
                 {passage?.image && <ExamImage src={passage.image} alt={`Illustration for question ${number}`} onZoom={setZoom} />}
+                {passage?.videoId && <YouTubeVideo id={passage.videoId} title={`Shared video for question ${number}`} />}
                 {item.map((q, n) => {
                   const label = item.length > 1 ? `${number} (${subLetter(n)})` : number;
                   return (
                     <div key={q.id} className={passage ? "exam-sub" : undefined} role={item.length > 1 ? "group" : undefined} aria-label={item.length > 1 ? `Question ${label}` : undefined}>
                       {(q.text || item.length > 1) && <div className="exam-instruction">{item.length > 1 && `（${subLetter(n)}）`}{q.text}</div>}
                       {q.has_image ? <ExamImage src={q.image_url || `/img/q/${q.id}`} alt={`Illustration for question ${label}`} onZoom={setZoom} /> : null}
-                      {q.video_id && (
-                        <div className="video">
-                          <iframe
-                            src={`https://www.youtube-nocookie.com/embed/${q.video_id}`}
-                            title={`Listening audio for question ${label}`}
-                            allow="encrypted-media; picture-in-picture"
-                            allowFullScreen
-                            loading="lazy"
-                          />
-                        </div>
-                      )}
+                      {q.video_id && <YouTubeVideo id={q.video_id} title={`Listening audio for question ${label}`} />}
                       <div className="exam-options">
                         {OPTIONS.filter((o) => q[`option_${o.toLowerCase()}`]).map((o) => (
                           <label className="exam-option" key={o}>

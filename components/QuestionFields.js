@@ -13,10 +13,9 @@ const IMG_MAX = 4 * 1024 * 1024;
 
 // Both images travel in one request, which the host limits to about 4.5 MB.
 function checkImages(form) {
-  const field = form.elements.passage_image;
-  if (!field) return;
-  const total = [field, form.elements.image].reduce((n, el) => n + (el.files[0]?.size ?? 0), 0);
-  field.setCustomValidity(total > IMG_MAX ? "The images are too large. Together they can be at most 4 MB." : "");
+  const { image, passage_image } = form.elements;
+  const total = [image, passage_image].reduce((n, el) => n + (el?.files[0]?.size ?? 0), 0);
+  image.setCustomValidity(total > IMG_MAX ? "The images are too large. Together they can be at most 4 MB." : "");
 }
 
 // Pasting several lines (e.g. "A. x / B. y ✓ / C. z") fills consecutive option fields; a ✓ marks the correct one.
@@ -56,10 +55,14 @@ function optReducer(st, a) {
 
 // Google-Form style: tick the radio beside an option to mark it correct; feedback is shown to students in their result review.
 // passage: null offers a new shared passage, an object is the question's own (used by passageCount questions), undefined leaves it out.
+// onPassage(boolean) reports whether the question has a shared paragraph; one that is open but empty doesn't count.
+// defaultSection: the section a new question starts with.
 // joined: this is one more question for an existing passage, whose section it takes.
-export default function QuestionFields({ q, sections = [], passage, passageCount, joined = false }) {
+export default function QuestionFields({ q, sections = [], passage, passageCount, onPassage, joined = false, defaultSection = "" }) {
   const [hasPassage, setHasPassage] = useState(Boolean(passage));
-  const [section, setSection] = useState(q?.section ?? "");
+  const [passageFilled, setPassageFilled] = useState(Boolean(passage));
+  useEffect(() => onPassage?.(passageFilled), [passageFilled, onPassage]);
+  const [section, setSection] = useState(q ? q.section ?? "" : defaultSection);
   const [sections_, setSections] = useState(sections);
   useEffect(() => setSections(sections), [sections]);
   const initial = () => {
@@ -75,15 +78,19 @@ export default function QuestionFields({ q, sections = [], passage, passageCount
   const anchor = useRef(null);
   const [newImg, setNewImg] = useState(null);
   const [newImgOk, setNewImgOk] = useState(false); // the picked file is one the server accepts
+  const imageInput = useRef(null);
   const [video, setVideo] = useState(q?.video_id ? `https://youtu.be/${q.video_id}` : "");
+  const [videoOpen, setVideoOpen] = useState(Boolean(q?.video_id));
   useEffect(() => () => newImg && URL.revokeObjectURL(newImg), [newImg]);
   // React resets the add form after a successful submit; mirror that for the controlled option state.
   useEffect(() => {
     const form = anchor.current?.closest("form");
-    const reset = () => { dispatch({ type: "reset" }); setNewImg(null); setNewImgOk(false); setVideo(""); setSection(""); setFb({ incorrect: "", correct: "" }); };
+    const reset = () => { dispatch({ type: "reset" }); setNewImg(null); setNewImgOk(false); setVideo(""); setVideoOpen(false); setSection(""); setFb({ incorrect: "", correct: "" }); };
     form?.addEventListener("reset", reset);
     return () => form?.removeEventListener("reset", reset);
   }, []);
+  // Closing the paragraph also drops its image.
+  useEffect(() => checkImages(anchor.current.closest("form")), [hasPassage]);
   const setOpt = (i, v) => dispatch({ type: "type", i, v });
   const removeOpt = (i) =>
     dispatch({ type: "set", opts: opts.filter((_, j) => j !== i), correct: correct === i ? 0 : correct > i ? correct - 1 : correct });
@@ -94,7 +101,7 @@ export default function QuestionFields({ q, sections = [], passage, passageCount
   const [draft, setDraft] = useState(fb);
   // An image or a video can be the whole question, so the text is then optional (same rule as questionOf on the server).
   const hasMedia = Boolean(parseYouTubeId(video) || newImgOk || (q?.has_image && (newImg || !removeImage)));
-  const textOptional = hasMedia || joined || (passage !== undefined && hasPassage);
+  const textOptional = hasMedia || joined || (passage !== undefined && passageFilled);
   return (
     <>
       <span ref={anchor} hidden />
@@ -127,31 +134,57 @@ export default function QuestionFields({ q, sections = [], passage, passageCount
           </div>
         )}
       </div>}
-      {!joined && passage !== undefined && <PassageFields passage={passage} count={passageCount} accept={IMG_TYPES} onFilled={setHasPassage} onFile={checkImages} />}
+      {!joined && passage !== undefined && <PassageFields passage={passage} count={passageCount} accept={IMG_TYPES} open={hasPassage} onClose={() => setHasPassage(false)} onFile={checkImages} onFilled={setPassageFilled} />}
       <label>{textOptional ? "Question (optional)" : "Question"}<textarea name="text" rows={2} required={!textOptional} defaultValue={q?.text} /></label>
-      <div className="two-col">
-      <label>YouTube link (optional, for listening)
-        <input name="video" placeholder="https://www.youtube.com/watch?v=..." value={video} onChange={(e) => setVideo(e.target.value)} />
-      </label>
-      <label>Image (optional, PNG/JPG/WebP/GIF, max 4 MB)
-        <input
-          name="image"
-          type="file"
-          accept={IMG_TYPES}
-          onChange={(e) => {
-            const f = e.target.files?.[0];
-            setNewImg(f ? URL.createObjectURL(f) : null);
-            setNewImgOk(Boolean(f) && IMG_TYPES.split(",").includes(f.type) && f.size <= IMG_MAX);
-            checkImages(e.target.form);
-          }}
-        />
-      </label>
+      {/* Everything optional opens from here, so a plain question stays short. */}
+      <div className="q-extras">
+        {!joined && passage !== undefined && !hasPassage && (
+          <button type="button" className="sm" title="One paragraph or image with several questions (a), (b)… under one number" onClick={() => setHasPassage(true)}>+ Shared paragraph</button>
+        )}
+        <label className="file-btn" title="PNG, JPG, WebP or GIF, at most 4 MB">{newImg || (q?.has_image && !removeImage) ? "Change image" : "+ Image"}
+          <input
+            ref={imageInput}
+            name="image"
+            type="file"
+            accept={IMG_TYPES}
+            onChange={(e) => {
+              const f = e.target.files?.[0];
+              setNewImg(f ? URL.createObjectURL(f) : null);
+              setNewImgOk(Boolean(f) && IMG_TYPES.split(",").includes(f.type) && f.size <= IMG_MAX);
+              checkImages(e.target.form);
+            }}
+          />
+        </label>
+        {!videoOpen && <button type="button" className="sm" onClick={() => setVideoOpen(true)}>+ YouTube video</button>}
+        <button type="button" className="sm" title="Shown to students with their result" onClick={() => { setDraft(fb); setFbTab("incorrect"); setFbOpen(true); }}>
+          {fb.incorrect || fb.correct ? "Edit feedback ✓" : "+ Feedback"}
+        </button>
       </div>
+      {videoOpen && (
+        <div className="q-video">
+          <label>YouTube link
+            <input name="video" autoFocus={!q?.video_id} placeholder="https://www.youtube.com/watch?v=..." value={video} onChange={(e) => setVideo(e.target.value)} />
+          </label>
+          <button type="button" className="opt-del" aria-label="Remove video" onClick={() => { setVideo(""); setVideoOpen(false); }}>×</button>
+        </div>
+      )}
       {newImg && (
         <div className="row" style={{ gap: 12 }}>
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src={newImg} alt="New question" style={{ maxHeight: 90, borderRadius: 8 }} />
-          <span className="muted">New image — replaces the current one when you save.</span>
+          {q?.has_image ? <span className="muted">Replaces the current image when you save.</span> : null}
+          <button
+            type="button"
+            className="sm danger"
+            onClick={() => {
+              imageInput.current.value = "";
+              checkImages(imageInput.current.form);
+              setNewImg(null);
+              setNewImgOk(false);
+            }}
+          >
+            {q?.has_image ? "Undo" : "Remove image"}
+          </button>
         </div>
       )}
       {q?.has_image && !newImg ? (
@@ -181,14 +214,14 @@ export default function QuestionFields({ q, sections = [], passage, passageCount
       >
         <div className="row between">
           <div className="opt-head">
-            <strong>Options — select the correct answer</strong>
-            <span className="undo-redo">
+            <strong>Options <span className="muted">(tick the correct one)</span></strong>
+            {(past.length > 0 || future.length > 0) && <span className="undo-redo">
               <button type="button" className="icon-btn" aria-label="Undo" title="Undo (Ctrl+Z)" disabled={!past.length} onClick={() => dispatch({ type: "undo" })}><svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12.5 8c-2.65 0-5.05.99-6.9 2.6L2 7v9h9l-3.62-3.62c1.39-1.16 3.16-1.88 5.12-1.88 3.54 0 6.55 2.31 7.6 5.5l2.37-.78C21.08 11.03 17.15 8 12.5 8z"/></svg></button>
               <button type="button" className="icon-btn" aria-label="Redo" title="Redo (Ctrl+Shift+Z)" disabled={!future.length} onClick={() => dispatch({ type: "redo" })}><svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M18.4 10.6C16.55 8.99 14.15 8 11.5 8c-4.65 0-8.58 3.03-9.96 7.22L3.9 16c1.05-3.19 4.05-5.5 7.6-5.5 1.95 0 3.73.72 5.12 1.88L13 16h9V7l-3.6 3.6z"/></svg></button>
-            </span>
+            </span>}
           </div>
           <div className="row" style={{ gap: 8 }}>
-            <input name="marks" type="number" min="1" defaultValue={q?.marks ?? 1} aria-label="Points" style={{ width: 70 }} />
+            <input name="marks" type="number" min="1" defaultValue={q?.marks ?? 1} aria-label="Points" style={{ width: 60 }} />
             <span className="muted">points</span>
           </div>
         </div>
@@ -238,12 +271,6 @@ export default function QuestionFields({ q, sections = [], passage, passageCount
 
       <input type="hidden" name="feedback" value={fb.incorrect} />
       <input type="hidden" name="feedback_correct" value={fb.correct} />
-      <div className="row" style={{ gap: 10 }}>
-        <button type="button" className="link-btn" onClick={() => { setDraft(fb); setFbTab("incorrect"); setFbOpen(true); }}>
-          📋 {fb.incorrect || fb.correct ? "Edit answer feedback" : "Add answer feedback"}
-        </button>
-        {(fb.incorrect || fb.correct) && <span className="muted">{[fb.correct && "correct", fb.incorrect && "incorrect"].filter(Boolean).join(" + ")}</span>}
-      </div>
 
       {fbOpen && (
         <div

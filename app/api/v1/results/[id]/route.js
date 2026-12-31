@@ -8,7 +8,7 @@ export const GET = route(async ({ user, params }) => {
   await ensurePassMark();
   await ensurePassages();
   const attempt = await queryOne(
-    `SELECT a.*, t.title, ${PASS_RULES_SQL} FROM attempts a JOIN tests t ON t.id = a.test_id WHERE a.id = ? AND a.user_id = ?`,
+    `SELECT a.*, t.title, t.section_order, ${PASS_RULES_SQL} FROM attempts a JOIN tests t ON t.id = a.test_id WHERE a.id = ? AND a.user_id = ?`,
     [Number(params.id), user.id]
   );
   if (!attempt) return fail(404, "Result not found.", "not_found");
@@ -17,7 +17,7 @@ export const GET = route(async ({ user, params }) => {
             q.correct_option, q.marks, q.section, q.has_image, q.image_url, q.video_id, q.feedback, q.feedback_correct, q.passage_id
      FROM attempt_answers aa JOIN questions q ON q.id = aa.question_id WHERE aa.attempt_id = ? ORDER BY q.id`,
     [attempt.id]
-  )));
+  ), attempt.section_order));
   const percent = attempt.total ? Math.round((attempt.score / attempt.total) * 100) : 0;
   const bySection = new Map();
   for (const r of rows) {

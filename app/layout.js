@@ -25,9 +25,11 @@ export const viewport = { width: "device-width", initialScale: 1 };
 
 export default async function RootLayout({ children }) {
   const user = await getUser();
-  const unread = user ? await (user.role === "admin" ? unreadCount("admin", null) : unreadCount("user", user.id)).catch(() => 0) : 0;
-  const recent = user?.role === "admin" ? await listNotifications("admin", null, 8).catch(() => []) : [];
-  const buy = user?.role === "customer" && (await buyEnabled());
+  const [unread, recent, buy] = await Promise.all([
+    user ? (user.role === "admin" ? unreadCount("admin", null) : unreadCount("user", user.id)).catch(() => 0) : 0,
+    user?.role === "admin" ? listNotifications("admin", null, 8).catch(() => []) : [],
+    user?.role === "customer" && buyEnabled(),
+  ]);
   const stored = (await cookies()).get("theme")?.value;
   const side = (await cookies()).get("side")?.value === "min" ? "min" : "full";
   const theme = stored === "dark" ? "dark" : "light"; // light unless the user picked dark

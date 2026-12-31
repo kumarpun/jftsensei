@@ -60,7 +60,10 @@ export default function EditQuestionButton({ q, testId, number, sections, passag
       {open && (
         <div className="modal-backdrop edit-backdrop" role="dialog" aria-modal="true" aria-labelledby={`eq-${q.id}`} onMouseDown={(e) => e.target === e.currentTarget && setOpen(false)}>
           <form onSubmit={save} className="edit-modal stack">
-            <h3 id={`eq-${q.id}`}>Edit question {number}</h3>
+            <div className="row between">
+              <h3 id={`eq-${q.id}`}>Edit question {number}</h3>
+              <button type="button" className="sm" onClick={() => setOpen(false)} disabled={pending} aria-label="Close">✕</button>
+            </div>
             <input type="hidden" name="id" value={q.id} />
             <input type="hidden" name="test_id" value={testId} />
             <QuestionFields q={q} sections={sections} passage={q.passage} passageCount={passageCount} onPassage={setHasPassage} />

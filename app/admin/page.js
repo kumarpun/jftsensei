@@ -7,7 +7,7 @@ import CategoryChecks from "@/components/CategoryChecks";
 import CategoryField from "@/components/CategoryField";
 import CategoryPrice from "@/components/CategoryPrice";
 import { toggleSetPaid, togglePdfVisible, deletePdf } from "@/app/actions";
-import { allCategoryPdfs, blobEnabled, fmtSize, PDF_FOLDER } from "@/lib/pdfs";
+import { allCategoryPdfs, blobEnabled, ensurePdfs, fmtSize, PDF_FOLDER } from "@/lib/pdfs";
 import PdfUploadModal from "@/components/PdfUploadModal";
 import PdfEditModal from "@/components/PdfEditModal";
 import PdfRows from "@/components/PdfRows";
@@ -26,31 +26,37 @@ import { durationLabel } from "@/lib/linked";
 
 export default async function AdminTests({ searchParams }) {
   const { cat } = await searchParams;
-  const tests = await query(`
+  // Independent queries run together: each one is a round trip to the database.
+  const [tests, sections, pdfs, folderRows, catRows, pkgRows] = await Promise.all([
+    query(`
     SELECT t.*, (SELECT COUNT(*) FROM questions q WHERE q.test_id = t.id) AS question_count,
            (SELECT COUNT(*) FROM attempts a WHERE a.test_id = t.id) AS attempt_count
-    FROM tests t ORDER BY t.position = 0, t.position, t.id ASC`);
-  const sections = await getSections();
-  const pdfs = await allCategoryPdfs();
-  const folderRows = await query("SELECT category_id, name, position FROM folders");
-  await ensurePassMark();
-  const catRows = await query("SELECT id, name, price, original_price, days, duration_seconds, pass_mark, pass_unit, pass_levels, position, sub_name, link_id, link_rank, pdf_position FROM categories");
+    FROM tests t ORDER BY t.position = 0, t.position, t.id ASC`),
+    getSections(),
+    allCategoryPdfs(),
+    query("SELECT category_id, name, position FROM folders"),
+    Promise.all([ensurePassMark(), ensurePdfs()]).then(() => // they add the pass_* and pdf_position columns
+      query("SELECT id, name, price, original_price, days, duration_seconds, pass_mark, pass_unit, pass_levels, position, sub_name, link_id, link_rank, pdf_position FROM categories")),
+    query(
+    `SELECT pc.category_id AS target, 'category' AS kind, p.* FROM package_categories pc JOIN packages p ON p.id = pc.package_id
+     UNION ALL
+     SELECT CAST(pt.test_id AS CHAR), 'test', p.* FROM package_tests pt JOIN packages p ON p.id = pt.package_id`
+    ),
+  ]);
   // Categories are identified by id (names may repeat). Sets without a category go in a trailing group with id null.
   const groups = catRows
     .map((c) => ({ id: c.id, name: c.name, cat: c, sets: tests.filter((t) => t.category_id === c.id) }))
     .sort((a, b) => (Number(a.cat.position) || 1e9) - (Number(b.cat.position) || 1e9) || a.name.localeCompare(b.name) || a.id - b.id);
   const loose = tests.filter((t) => !t.category_id);
   if (loose.length) groups.push({ id: null, name: "", cat: undefined, sets: loose });
-  const pkgRows = await query(
-    `SELECT pc.category_id AS target, 'category' AS kind, p.* FROM package_categories pc JOIN packages p ON p.id = pc.package_id
-     UNION ALL
-     SELECT CAST(pt.test_id AS CHAR), 'test', p.* FROM package_tests pt JOIN packages p ON p.id = pt.package_id`
-  );
   // Linked copies (made by "Copy category", e.g. 1/2/3 week packages) are shown together in one grouped box, one slim row each.
   const linkSize = new Map();
   for (const c of catRows) if (c.link_id) linkSize.set(c.link_id, (linkSize.get(c.link_id) || 0) + 1);
   const grouped = (c) => !!c?.link_id && linkSize.get(c.link_id) > 1;
-  const paidOf = (kind, target) => pkgRows.find((r) => r.kind === kind && String(r.target) === String(target));
+  const paid = new Map(pkgRows.toReversed().map((r) => [`${r.kind}:${r.target}`, r])); // reversed: the first row wins
+  const paidOf = (kind, target) => paid.get(`${kind}:${target}`);
+  const catById = new Map(catRows.map((c) => [c.id, c]));
+  const catChoices = catRows.map((c) => ({ id: c.id, name: c.name })); // one list for every row, so it is sent to the browser once
 
   // Choices for "Move to category": linked copies share a name, so the sub-category name and length tell them apart.
   const moveTargets = groups.filter((g) => g.id).map((g) => ({ id: g.id, name: [g.name, g.cat.sub_name && `(${g.cat.sub_name})`, durationLabel(g.cat.days) && `· ${durationLabel(g.cat.days)}`].filter(Boolean).join(" ") }));
@@ -67,11 +73,11 @@ export default async function AdminTests({ searchParams }) {
       </div>
       {paidOf("test", t.id) ? (
         <form action={toggleSetPaid}><input type="hidden" name="id" value={t.id} /><button className="sm" title="Click to make this set free"><span className="badge ok">Paid · {Number(paidOf("test", t.id).price)}</span></button></form>
-      ) : catRows.find((c) => c.id === t.category_id)?.price != null ? (
+      ) : catById.get(t.category_id)?.price != null ? (
         <form action={toggleSetPaid}><input type="hidden" name="id" value={t.id} /><button className="sm" title="Make this set paid at the category price">Free · make paid</button></form>
       ) : <NoPriceHint />}
       <span className={`badge ${t.is_published ? "ok" : ""}`}>{t.is_published ? "Published" : "Draft"}</span>
-      <SetRowMenu id={t.id} published={!!t.is_published} title={t.title} categories={catRows.map((c) => ({ id: c.id, name: c.name }))} test={{ id: t.id, title: t.title, description: t.description, form_url: t.form_url, duration_seconds: t.duration_seconds, category_id: t.category_id }} />
+      <SetRowMenu id={t.id} published={!!t.is_published} title={t.title} categories={catChoices} test={{ id: t.id, title: t.title, description: t.description, form_url: t.form_url, duration_seconds: t.duration_seconds, category_id: t.category_id }} />
     </div>
   );
 
@@ -190,7 +196,7 @@ export default async function AdminTests({ searchParams }) {
                                 <span className="muted">{fsets.length} {fsets.length === 1 ? "set" : "sets"}</span>
                                 <span className="cat-chev" aria-hidden="true">⌄</span>
                               </summary>
-                              <PagedList className="cat-sets set-scroll" search={fsets.map((t, i) => `${i + 1} ${t.title}`)}>{fsets.map(setRow)}</PagedList>
+                              <PagedList name={`${g.id}/${fname}`} className="cat-sets set-scroll" search={fsets.map((t, i) => `${i + 1} ${t.title}`)}>{fsets.map(setRow)}</PagedList>
                             </details>
                             <div className="folder-menu">
                               <FolderMenu key={fsets.map((t) => t.id).join(",")} category={g.id} categoryName={g.name} folder={fname} count={fsets.length} published={fpub} paid={fsets.filter((t) => paidOf("test", t.id)).length} categories={moveTargets} sets={g.sets.map((t) => ({ id: t.id, title: t.title, folder: t.folder || "" }))} sections={sections} />
@@ -201,7 +207,7 @@ export default async function AdminTests({ searchParams }) {
                     </SortableFolders>
                   );
                 })()}
-                <div data-drop-folder="" className="set-zone"><PagedList className="cat-sets set-scroll">{g.sets.filter((t) => !t.folder).map(setRow)}</PagedList></div>
+                <div data-drop-folder="" className="set-zone"><PagedList name={String(g.id)} className="cat-sets set-scroll">{g.sets.filter((t) => !t.folder).map(setRow)}</PagedList></div>
               </div></SetDnd>
             </details>
             </div>

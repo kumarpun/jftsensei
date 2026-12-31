@@ -13,7 +13,7 @@ export const GET = route(async ({ user, params }) => {
   const questions = await withPassages(groupBySection(await query(
     "SELECT id, text, option_a, option_b, option_c, option_d, marks, video_id, has_image, image_url, section, passage_id FROM questions WHERE test_id = ? ORDER BY id",
     [test.id]
-  )));
+  ), test.section_order));
   if (questions.length === 0) return fail(404, "This set has no questions yet.", "not_found");
   return json({
     test: { id: test.id, title: test.title, durationSeconds: test.duration_seconds },

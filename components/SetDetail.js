@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { query, queryOne } from "@/lib/db";
 import { deleteQuestion } from "@/app/actions";
@@ -15,14 +14,18 @@ import SectionFilter from "@/components/SectionFilter";
 import { requireRole } from "@/lib/session";
 import YouTubeVideo from "@/components/YouTubeVideo";
 
-// Everything about one set and its questions. Used by the full page and by the pop-up over the admin list.
-export default async function SetDetail({ id, popup = false }) {
+// Everything about one set and its questions, shown in the pop-up over the admin list.
+// restore: bring back the view from before a reload.
+export default async function SetDetail({ id, restore = false }) {
   await requireRole("admin");
-  const test = await queryOne("SELECT * FROM tests WHERE id = ?", [Number(id)]);
-  const sections = await getSections();
-  if (!test) notFound();
   await ensurePassages();
-  const questions = await withPassages(groupBySection(await query("SELECT * FROM questions WHERE test_id = ? ORDER BY id", [test.id])));
+  const [test, sections, rows] = await Promise.all([
+    queryOne("SELECT * FROM tests WHERE id = ?", [Number(id)]),
+    getSections(),
+    query("SELECT * FROM questions WHERE test_id = ? ORDER BY id", [Number(id)]),
+  ]);
+  if (!test) notFound();
+  const questions = await withPassages(groupBySection(rows, test.section_order));
   // With sections, each one gets a heading and its numbers start at 1, as in the test itself.
   const hasSections = questions.some((q) => q.section);
   const jumps = questions.filter((q, i) => i === 0 || (q.section || "") !== (questions[i - 1].section || "")).map((q) => ({ id: q.id, section: q.section || "", name: q.section || "No section" }));
@@ -34,7 +37,6 @@ export default async function SetDetail({ id, popup = false }) {
 
   return (
     <>
-      {!popup && <Link href="/admin" className="back">← All tests</Link>}
       {questions.length === 0 && (
         <div className="page-head">
           <div>
@@ -45,7 +47,7 @@ export default async function SetDetail({ id, popup = false }) {
         </div>
       )}
 
-      <AddQuestionPanel testId={test.id} formUrl={test.form_url} sections={sections} count={questions.length} totalMarks={totalMarks} jumps={jumps} passages={passages}>
+      <AddQuestionPanel testId={test.id} formUrl={test.form_url} sections={sections} count={questions.length} totalMarks={totalMarks} jumps={jumps} passages={passages} restore={restore}>
       {items.map((x) => {
         const { item, section, passage } = x;
         const group = inSection(section);

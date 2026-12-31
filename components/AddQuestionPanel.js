@@ -7,6 +7,9 @@ import AddQuestionsImport from "@/components/AddQuestionsImport";
 import QuestionFields from "@/components/QuestionFields";
 import { SectionContext } from "@/components/SectionFilter";
 import { subLetter } from "@/lib/sections";
+import { loadView, saveView } from "@/lib/viewState";
+import { parseYouTubeId } from "@/lib/youtube";
+import SectionTabs from "@/components/SectionTabs";
 import SetFormLink from "@/components/SetFormLink";
 import SetTabs from "@/components/SetTabs";
 
@@ -17,14 +20,37 @@ const LINK_ICON = (
   <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7L12 5" /><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7L12 19" /></svg>
 );
 
+// What is typed in the add form, as a question that can fill it again. A picked image file cannot be kept.
+function typedQuestion(form, q) {
+  const data = new FormData(form);
+  return {
+    ...(q?.has_image && !data.has("remove_image") ? { id: q.id, has_image: q.has_image, image_url: q.image_url } : null),
+    text: data.get("text"),
+    section: data.get("section"),
+    section_new: data.get("section_new"),
+    marks: data.get("marks"),
+    video_id: parseYouTubeId(data.get("video") || ""),
+    options: ["A", "B", "C", "D"].map((o) => data.get(`option_${o}`)).filter((o) => o !== null),
+    correct_option: data.get("correct"),
+    feedback: data.get("feedback"),
+    feedback_correct: data.get("feedback_correct"),
+    // A new shared paragraph. Not "passage": a question that is being copied has that, and the copy only joins it.
+    typedPassage: data.has("passage_body")
+      ? { instruction: data.get("passage_instruction") ?? "", body: data.get("passage_body"), videoId: data.get("passage_video") ?? "" }
+      : null,
+  };
+}
+
 // The question list (children) with a frozen header holding "+ Add question"; the form opens at the end of the list.
 // Adds questions one after another, like Google Forms: after a save the form stays open, empty, for the next one.
 // An empty set also offers the other ways to add content. This stays mounted when the first question arrives, so the form does not close.
 // passages: [{ id, number, count, section }] of the set's shared paragraphs.
-export default function AddQuestionPanel({ testId, formUrl, sections, count, totalMarks, jumps, passages, children }) {
+// restore: after a reload, bring back the picked section, the add form and the question that was at the top.
+export default function AddQuestionPanel({ testId, formUrl, sections, count, totalMarks, jumps, passages, restore, children }) {
   const [open, setOpen] = useState(false);
-  const [fields, setFields] = useState({ key: 0, q: null, passageId: null }); // a new key remounts the fields; q is the question being duplicated, if any; passageId is the shared paragraph the question is for
+  const [fields, setFields] = useState({ key: 0, q: null, draft: false, passageId: null }); // a new key remounts the fields; q is the question being duplicated, if any, or with draft the one typed before a reload; passageId is the shared paragraph the question is for
   const joined = passages.find((p) => p.id === fields.passageId);
+  const copy = fields.q && !fields.draft;
   const [msg, setMsg] = useState(null);
   const [pending, start] = useTransition();
   const [picked, setPicked] = useState(null); // section to show; null is all
@@ -50,6 +76,47 @@ export default function AddQuestionPanel({ testId, formUrl, sections, count, tot
     focusForm();
   }, [count, fields]);
 
+  useEffect(() => {
+    const onHide = () => {
+      const body = document.querySelector(".set-popup-body");
+      if (!body) return;
+      const top = body.getBoundingClientRect().top;
+      // A question is remembered, not a scroll position: images load late after a reload and change the heights.
+      const cards = [...body.querySelectorAll('[id^="q-"]')].map((el) => ({ id: el.id, box: el.getBoundingClientRect() }));
+      const first = body.scrollTop > 0 && (cards.find((c) => c.box.bottom > top + 120) ?? cards.at(-1));
+      // A question that is being saved is not kept, or it could be added twice.
+      const typed = dirty.current && !pending && form.current ? typedQuestion(form.current, fields.q) : null;
+      saveView("set", {
+        testId, picked: shown, open, lastSection, passageId: fields.passageId, dirty: Boolean(typed),
+        q: typed ?? (pending ? null : fields.q), draft: typed ? !fields.q || fields.draft : fields.draft,
+        at: first ? { id: first.id, y: first.box.top - top } : null,
+      });
+    };
+    window.addEventListener("pagehide", onHide);
+    return () => window.removeEventListener("pagehide", onHide);
+  });
+
+  useEffect(() => {
+    if (!restore) return;
+    let gone = false;
+    queueMicrotask(() => { // after the page is in place, so that flushSync is allowed
+      const v = loadView("set");
+      if (gone || v?.testId !== testId) return;
+      flushSync(() => {
+        setPicked(v.picked);
+        setLastSection(v.lastSection);
+        if (v.open || v.q) setFields((f) => ({ key: f.key + 1, q: v.q, draft: v.draft, passageId: passages.some((p) => p.id === v.passageId) ? v.passageId : null }));
+        setOpen(v.open);
+      });
+      dirty.current = v.dirty;
+      const el = v.at && document.getElementById(v.at.id);
+      const body = el?.closest(".set-popup-body");
+      if (body) body.scrollTop += el.getBoundingClientRect().top - body.getBoundingClientRect().top - v.at.y;
+    });
+    return () => { gone = true; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, when the page has loaded
+  }, []);
+
   // Shows one section (or all) and starts at its first question.
   const pick = (section) => {
     flushSync(() => setPicked(section));
@@ -59,7 +126,7 @@ export default function AddQuestionPanel({ testId, formUrl, sections, count, tot
 
   const fill = (q, passageId = null) => {
     dirty.current = false;
-    setFields((f) => ({ key: f.key + 1, q, passageId }));
+    setFields((f) => ({ key: f.key + 1, q, draft: false, passageId }));
   };
 
   // Fills and opens the form for a button on a card.
@@ -134,11 +201,11 @@ export default function AddQuestionPanel({ testId, formUrl, sections, count, tot
           <button type="button" className="sm" disabled={pending} onClick={() => setFields((f) => ({ ...f, passageId: null }))}>New number instead</button>
         </div>
       )}
-      <QuestionFields key={fields.key} q={fields.q} sections={sections} passage={null} joined={Boolean(fields.passageId)} defaultSection={shown ?? joined?.section ?? lastSection} />
+      <QuestionFields key={fields.key} q={fields.q} sections={sections} passage={fields.q?.typedPassage ?? null} joined={Boolean(fields.passageId)} defaultSection={shown ?? joined?.section ?? lastSection} />
       {msg && <div className={msg.bad ? "error" : "notice"} role={msg.bad ? "alert" : "status"}>{msg.text}</div>}
       <div className="row">
         <button className="primary" disabled={pending}>{pending ? "Adding…" : "Add question"}</button>
-        {count > 0 && <button type="button" disabled={pending} onClick={close}>{fields.q ? "Cancel" : "Done"}</button>}
+        {count > 0 && <button type="button" disabled={pending} onClick={close}>{copy ? "Cancel" : "Done"}</button>}
       </div>
     </form>
   );
@@ -165,21 +232,14 @@ export default function AddQuestionPanel({ testId, formUrl, sections, count, tot
         <h2>Questions</h2>
         <span className="badge set-total">Total marks: {totalMarks}</span>
         <button type="button" className="primary" onClick={addNew}>+ Add question</button>
-        {jumps.length > 1 && (
-          <nav className="q-jump" aria-label="Show section">
-            <button type="button" className={`sm ${shown === null ? "primary" : ""}`} aria-pressed={shown === null} onClick={() => pick(null)}>All</button>
-            {jumps.map((s) => (
-              <button type="button" className={`sm ${shown === s.section ? "primary" : ""}`} aria-pressed={shown === s.section} key={s.section} onClick={() => pick(s.section)}>{s.name}</button>
-            ))}
-          </nav>
-        )}
+        {jumps.length > 1 && <SectionTabs testId={testId} tabs={jumps} shown={shown} pick={pick} />}
       </div>
       <SectionContext value={shown}>{children}</SectionContext>
       {open && (
-        <div className="card">
+        <div className="card" id="q-new">
           <div className="q-head" style={{ marginBottom: 12 }}>
             <span className="q-num">+</span>
-            <h3 style={{ margin: "4px 0 0" }}>{fields.q ? "New question (copy, not saved yet)" : "New question"}</h3>
+            <h3 style={{ margin: "4px 0 0" }}>{copy ? "New question (copy, not saved yet)" : "New question"}</h3>
           </div>
           {manual}
         </div>

@@ -1,15 +1,25 @@
 "use client";
 
-import { Children, useCallback, useState } from "react";
+import { Children, useCallback, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
+import { loadView, saveView } from "@/lib/viewState";
+
+const noSubscribe = () => () => {};
 
 // Shows `size` items per page with Prev/Next below once there are more than `size`.
 // Pass `search` (one text per child, same order) to get a search icon that opens a box filtering the items before paging.
 // Inside <details>, the icon goes into the summary's `.list-search-slot` when there is one (e.g. beside a folder name).
-export default function PagedList({ children, size: initial = 10, className = "", search, searchLabel = "Search sets" }) {
+// name: remembers the page and page size under this name, for after a reload.
+export default function PagedList({ children, name, size: initial = 10, className = "", search, searchLabel = "Search sets" }) {
   const all = Children.toArray(children);
-  const [page, setPage] = useState(0);
-  const [size, setSize] = useState(initial);
+  const [view, setView] = useState(null); // { page, size } once changed here; before that the remembered one
+  const loaded = useSyncExternalStore(noSubscribe, () => true, () => false); // false while hydrating
+  const { page, size } = view ?? (loaded && name ? loadView(`page:${name}`) : null) ?? { page: 0, size: initial };
+  const show = (next) => {
+    setView(next);
+    if (name) saveView(`page:${name}`, next);
+  };
+  const setPage = (n) => show({ page: n, size });
   const [q, setQ] = useState("");
   const [open, setOpen] = useState(false);
   const close = () => { setOpen(false); setQ(""); setPage(0); };
@@ -49,7 +59,7 @@ export default function PagedList({ children, size: initial = 10, className = ""
       ))}
       {items.length > initial && (
         <div className="pager">
-          <select className="sm" value={size} aria-label="Page size" onChange={(e) => { setSize(Number(e.target.value)); setPage(0); }}>
+          <select className="sm" value={size} aria-label="Page size" onChange={(e) => show({ page: 0, size: Number(e.target.value) })}>
             {[10, 20, 50, 100].map((n) => <option key={n} value={n}>{n} / page</option>)}
           </select>
           <button type="button" className="sm" disabled={cur === 0} onClick={() => setPage(cur - 1)}>‹ Prev</button>

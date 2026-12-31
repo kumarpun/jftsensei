@@ -16,7 +16,7 @@ export default async function ResultDetail({ params }) {
   await ensurePassMark();
   await ensurePassages();
   const attempt = await queryOne(
-    `SELECT a.*, t.title, ${PASS_RULES_SQL} FROM attempts a JOIN tests t ON t.id = a.test_id
+    `SELECT a.*, t.title, t.section_order, ${PASS_RULES_SQL} FROM attempts a JOIN tests t ON t.id = a.test_id
      WHERE a.id = ? AND a.user_id = ?`,
     [Number(id), user.id]
   );
@@ -26,7 +26,7 @@ export default async function ResultDetail({ params }) {
      FROM attempt_answers aa JOIN questions q ON q.id = aa.question_id
      WHERE aa.attempt_id = ? ORDER BY q.id`,
     [attempt.id]
-  )));
+  ), attempt.section_order));
   const pct = attempt.total ? Math.round((attempt.score / attempt.total) * 100) : 0;
   const correct = answers.filter((a) => a.is_correct).length;
   const skipped = answers.filter((a) => !a.selected).length;

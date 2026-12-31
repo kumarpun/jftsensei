@@ -67,12 +67,13 @@ export default function QuestionFields({ q, sections = [], passage, passageCount
   useEffect(() => setSections(sections), [sections]);
   const initial = () => {
     if (!q) return BLANK;
+    if (q.options) return q.options; // rows as they were typed, empty ones too
     const o = OPTS.map((k) => q?.[`option_${k.toLowerCase()}`] ?? "").filter(Boolean);
     while (o.length < 2) o.push("");
     return o;
   };
   const [{ opts, correct, past, future }, dispatch] = useReducer(optReducer, null, () => {
-    const letters = OPTS.filter((k) => q?.[`option_${k.toLowerCase()}`]);
+    const letters = q?.options ? OPTS : OPTS.filter((k) => q?.[`option_${k.toLowerCase()}`]);
     return { opts: initial(), correct: Math.max(0, letters.indexOf(q?.correct_option ?? "A")), past: [], future: [], last: null };
   });
   const anchor = useRef(null);
@@ -115,7 +116,7 @@ export default function QuestionFields({ q, sections = [], passage, passageCount
           </select>
         </label>
         {section === "__new__" && (
-          <input name="section_new" required maxLength={100} placeholder="New section name, e.g. Grammar" autoFocus />
+          <input name="section_new" required maxLength={100} placeholder="New section name, e.g. Grammar" defaultValue={q?.section_new} autoFocus />
         )}
         {sections_.includes(section) && !JFT_SECTIONS.some((j) => j.value === section) && (
           <div>

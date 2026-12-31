@@ -19,7 +19,7 @@ export default async function TakeTest({ params, searchParams }) {
   const questions = await withPassages(groupBySection(await query(
     "SELECT id, text, option_a, option_b, option_c, option_d, marks, video_id, has_image, image_url, section, passage_id FROM questions WHERE test_id = ? ORDER BY id",
     [test.id]
-  )));
+  ), test.section_order));
   if (questions.length === 0) notFound();
 
   return <TestForm action={submitTest} testId={test.id} title={test.title} candidate={user.name} seconds={test.duration_seconds} questions={questions} backHref={backTo(from)} />;

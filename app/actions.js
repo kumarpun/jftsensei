@@ -362,13 +362,24 @@ async function copyQuestion(q, testId, passageId) {
   return r.insertId;
 }
 
+// Saves the order of a set's sections, as dragged in the admin; customers get them in the same order. names: every section of the set ("" is no section).
+export async function reorderSections(testId, names) {
+  await requireRole("admin");
+  const id = Number(testId);
+  const list = [...new Set((Array.isArray(names) ? names : []).filter((n) => typeof n === "string" && n.length <= 100))].slice(0, 200);
+  if (!Number.isInteger(id) || !list.length) return;
+  await ensurePassages();
+  await query("UPDATE tests SET section_order = ? WHERE id = ?", [JSON.stringify(list), id]);
+  revalidatePath(`/admin/tests/${id}`);
+}
+
 // Duplicates a set (settings, questions, answers, feedback, images) as an unpublished draft and opens it.
 // Clones a set row with its questions and images. Lands as a draft unless `published` is set.
 async function cloneSet(src, { title, category, folder, published = false, linked = false }) {
   await ensurePassages();
   const res = await query(
-    "INSERT INTO tests (title, description, duration_seconds, duration_minutes, form_url, category, category_id, folder, is_published, origin_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-    [title.slice(0, 200), src.description, src.duration_seconds, src.duration_minutes, src.form_url, category?.name ?? null, category?.id ?? null, folder, published ? 1 : 0, linked ? (src.origin_id ?? src.id) : null]
+    "INSERT INTO tests (title, description, duration_seconds, duration_minutes, form_url, category, category_id, folder, is_published, origin_id, section_order) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+    [title.slice(0, 200), src.description, src.duration_seconds, src.duration_minutes, src.form_url, category?.name ?? null, category?.id ?? null, folder, published ? 1 : 0, linked ? (src.origin_id ?? src.id) : null, src.section_order ?? null]
   );
   const questions = await query("SELECT * FROM questions WHERE test_id = ? ORDER BY id", [src.id]);
   const passages = new Map();
@@ -724,8 +735,8 @@ async function insertQuestion(testId, { text, opts, correct }, formData, passage
 }
 
 // Adds one typed question to a set and refreshes its page. Returns { ok, passageId, imageFailed } or { error }.
+// addFolderQuestion checks the admin role, so it isn't checked (one more database call) here.
 export async function addQuestion(formData) {
-  await requireRole("admin");
   const testId = Number(formData.get("test_id"));
   if (!testId) return { error: "Set not found." };
   const res = await addFolderQuestion(formData);

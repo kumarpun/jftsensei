@@ -869,34 +869,39 @@ tr.pdf-drop-after > td { box-shadow: inset 0 -3px 0 var(--primary, #4f46e5); }
 
 /* A set opened over the admin list (components/SetPopup.js). Above .cat-wrap, which rises to 200 while it holds a dialog. */
 .set-popup { z-index: 210; padding: 3vh max(3vw, 16px); place-items: stretch; grid-template: minmax(0, 1fr) / minmax(0, 1fr); }
+/* Invisible but still covering the list until the page has gone back; the cursor shows it is busy. */
+.set-popup.closing { opacity: 0; cursor: progress; }
 .set-popup-panel { position: relative; overflow: hidden; background: var(--bg); border: 1px solid var(--border); border-radius: 16px; box-shadow: 0 20px 60px rgba(0, 0, 0, .35); }
 .set-popup-body { height: 100%; overflow-y: auto; overscroll-behavior: contain; padding: 20px; outline: none; }
 .set-popup-close { position: absolute; top: 14px; right: 16px; z-index: 16; display: inline-grid; place-items: center; width: 38px; height: 38px; min-height: 0; padding: 0; border-radius: 50%; font-size: 16px; line-height: 1; }
 .set-popup .page-head { padding-right: 52px; }
 html:has(.set-popup) { overflow: hidden; }
-/* Frozen "Questions" header of a set: under the top bar on the full page, at the top edge (beside ✕) in the pop-up. */
-.set-head { position: sticky; top: 64px; z-index: 10; display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 66px; margin-bottom: 12px; background: var(--bg); border-bottom: 1px solid var(--border); }
+/* Shown while a set's questions load. */
+.set-loading { display: grid; gap: 14px; padding-top: 52px; }
+.set-loading div { height: 150px; border: 1px solid var(--border); border-radius: 12px; background: var(--border); opacity: .45; animation: set-loading 1.2s ease-in-out infinite alternate; }
+@keyframes set-loading { to { opacity: .2; } }
+@media (prefers-reduced-motion: reduce) { .set-loading div { animation: none; } }
+/* Frozen "Questions" header of a set: at the top edge of the pop-up, beside ✕. */
+.set-head { position: sticky; top: 0; z-index: 10; display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 66px; margin-bottom: 12px; background: var(--bg); border-bottom: 1px solid var(--border); }
 .set-head h2 { margin: 0; }
 .set-total { margin-left: auto; white-space: nowrap; }
-.set-head ~ .card { scroll-margin-top: 142px; }
 .set-popup-body:has(.set-head) { padding-top: 0; }
-.set-popup .set-head { top: 0; margin: 0 -20px 12px; padding: 0 68px 0 20px; }
+.set-popup .set-head { margin: 0 -20px 12px; padding: 0 68px 0 20px; }
 .set-popup .set-head ~ .card { scroll-margin-top: 78px; }
 /* Section buttons: one row under the title that scrolls sideways, so the frozen header keeps a known height (66 + 46px). */
 .set-head:has(.q-jump) { flex-wrap: wrap; row-gap: 0; }
 .set-head:has(.q-jump) h2 { line-height: 66px; }
 .q-jump { flex: 0 0 100%; display: flex; gap: 8px; height: 46px; padding-top: 2px; overflow-x: auto; scrollbar-width: none; }
 .q-jump button { flex-shrink: 0; align-self: flex-start; }
+.q-jump [draggable="true"] { cursor: grab; }
+.q-jump .tab-grip { opacity: .6; }
+.q-jump .tab-dragging { opacity: .45; }
+.q-jump .tab-drop-before { box-shadow: -4px 0 0 var(--primary, #4f46e5); }
+.q-jump .tab-drop-after { box-shadow: 4px 0 0 var(--primary, #4f46e5); }
 /* Phones have no room beside the button: the total goes under the title, inside the same 66px. */
 @media (max-width: 600px) {
   .set-head h2, .set-head:has(.q-jump) h2 { line-height: 46px; padding-bottom: 20px; }
   :root .set-head .badge.set-total { position: absolute; left: 0; top: 37px; padding: 0; border: 0; background: none; }
   .set-popup .set-head .badge.set-total { left: 20px; }
 }
-.set-head:has(.q-jump) ~ :is(.card, .q-section) { scroll-margin-top: 188px; }
 .set-popup .set-head:has(.q-jump) ~ :is(.card, .q-section) { scroll-margin-top: 124px; }
-@media (max-width: 860px) {
-  .set-head { top: 113px; }
-  .set-head ~ .card { scroll-margin-top: 191px; }
-  .set-head:has(.q-jump) ~ :is(.card, .q-section) { scroll-margin-top: 237px; }
-}

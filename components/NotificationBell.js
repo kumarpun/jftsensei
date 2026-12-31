@@ -40,11 +40,18 @@ export default function NotificationBell({ unread = 0, items = [] }) {
     return () => window.removeEventListener("keydown", onKey);
   }, [open]);
 
-  // Pick up new notifications without a manual reload.
+  // Pick up new notifications without a manual reload. The whole page is only refreshed when something changed.
+  const latestId = items[0]?.id ?? 0;
   useEffect(() => {
-    const t = setInterval(() => document.visibilityState === "visible" && router.refresh(), 30000);
+    const t = setInterval(async () => {
+      if (document.visibilityState !== "visible") return;
+      const res = await fetch("/api/admin/notifications").catch(() => null);
+      if (res?.status === 401) return router.refresh(); // signed out: goes to the login page
+      const now = res?.ok ? await res.json().catch(() => null) : null;
+      if (now && (now.latestId !== latestId || now.unread !== unread)) router.refresh();
+    }, 30000);
     return () => clearInterval(t);
-  }, [router]);
+  }, [router, latestId, unread]);
 
   const go = (n) => {
     setOpen(false);

@@ -157,9 +157,6 @@ export default function QuestionFields({ q, sections = [], passage, passageCount
           />
         </label>
         {!videoOpen && <button type="button" className="sm" onClick={() => setVideoOpen(true)}>+ YouTube video</button>}
-        <button type="button" className="sm" title="Shown to students with their result" onClick={() => { setDraft(fb); setFbTab("incorrect"); setFbOpen(true); }}>
-          {fb.incorrect || fb.correct ? "Edit feedback ✓" : "+ Feedback"}
-        </button>
       </div>
       {videoOpen && (
         <div className="q-video">
@@ -265,9 +262,14 @@ export default function QuestionFields({ q, sections = [], passage, passageCount
             </div>
           );
         })}
-        {opts.length < OPTS.length && (
-          <div><button type="button" className="link-btn" onClick={() => dispatch({ type: "set", opts: [...opts, ""], correct })}>+ Add option</button></div>
-        )}
+        <div className="row" style={{ gap: 20 }}>
+          {opts.length < OPTS.length && (
+            <button type="button" className="link-btn" onClick={() => dispatch({ type: "set", opts: [...opts, ""], correct })}>+ Add option</button>
+          )}
+          <button type="button" className="link-btn" title="Shown to students with their result" onClick={() => { setDraft(fb); setFbTab("incorrect"); setFbOpen(true); }}>
+            {fb.incorrect || fb.correct ? "Edit feedback ✓" : "+ Feedback"}
+          </button>
+        </div>
       </div>
 
       <input type="hidden" name="feedback" value={fb.incorrect} />

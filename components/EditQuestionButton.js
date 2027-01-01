@@ -9,7 +9,7 @@ import { subLetter } from "@/lib/sections";
 // Edits a question in a popup so the page keeps its scroll position and the admin stays on the same question.
 // passageCount: how many questions share this question's passage.
 export default function EditQuestionButton({ q, testId, number, sections, passageCount }) {
-  const { addTo } = useContext(DuplicateContext);
+  const { addTo, showEdited } = useContext(DuplicateContext);
   const [open, setOpen] = useState(false);
   const [hasPassage, setHasPassage] = useState(false); // the form has a shared paragraph, so its number can get more questions
   const [error, setError] = useState(null);
@@ -50,6 +50,7 @@ export default function EditQuestionButton({ q, testId, number, sections, passag
       start(() => {
         setOpen(false);
         if (addNext && res.passageId) addTo(res.passageId);
+        else showEdited(q.id, res.section);
       });
     });
   }
@@ -67,11 +68,13 @@ export default function EditQuestionButton({ q, testId, number, sections, passag
             <input type="hidden" name="id" value={q.id} />
             <input type="hidden" name="test_id" value={testId} />
             <QuestionFields q={q} sections={sections} passage={q.passage} passageCount={passageCount} onPassage={setHasPassage} />
-            {error && <div className="error" role="alert">{error}</div>}
-            <div className="row">
-              <button className="primary" disabled={pending}>{pending ? "Saving…" : "Save changes"}</button>
-              {hasPassage && <button value="next" disabled={pending}>Save and add ({subLetter(passageCount ?? 1)})</button>}
-              <button type="button" onClick={() => setOpen(false)} disabled={pending}>Cancel</button>
+            <div className="q-actions stack">
+              {error && <div className="error" role="alert">{error}</div>}
+              <div className="row">
+                <button className="primary" disabled={pending}>{pending ? "Saving…" : "Save changes"}</button>
+                {hasPassage && <button value="next" disabled={pending}>Save and add ({subLetter(passageCount ?? 1)})</button>}
+                <button type="button" onClick={() => setOpen(false)} disabled={pending}>Cancel</button>
+              </div>
             </div>
           </form>
         </div>

@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useReducer, useRef, useState } from "react";
-import { JFT_SECTIONS } from "@/lib/sections";
+import { flushSync } from "react-dom";
+import { JFT_SECTIONS, subLetter } from "@/lib/sections";
 import { parseYouTubeId } from "@/lib/youtube";
 import { deleteSection } from "@/app/actions";
 import PassageFields from "@/components/PassageFields";
@@ -14,8 +15,10 @@ const IMG_MAX = 4 * 1024 * 1024;
 // Both images travel in one request, which the host limits to about 4.5 MB.
 function checkImages(form) {
   const { image, passage_image } = form.elements;
-  const total = [image, passage_image].reduce((n, el) => n + (el?.files[0]?.size ?? 0), 0);
-  image.setCustomValidity(total > IMG_MAX ? "The images are too large. Together they can be at most 4 MB." : "");
+  const size = (el) => (el?.matches(":disabled") ? 0 : el?.files[0]?.size ?? 0);
+  const shared = size(passage_image) > IMG_MAX; // too large on its own, so the message goes there
+  passage_image?.setCustomValidity(shared ? "The image is too large. It can be at most 4 MB." : "");
+  image.setCustomValidity(!shared && size(image) + size(passage_image) > IMG_MAX ? "The images are too large. Together they can be at most 4 MB." : "");
 }
 
 // Pasting several lines (e.g. "A. x / B. y ✓ / C. z") fills consecutive option fields; a ✓ marks the correct one.
@@ -56,12 +59,27 @@ function optReducer(st, a) {
 // Google-Form style: tick the radio beside an option to mark it correct; feedback is shown to students in their result review.
 // passage: null offers a new shared passage, an object is the question's own (used by passageCount questions), undefined leaves it out.
 // onPassage(boolean) reports whether the question has a shared paragraph; one that is open but empty doesn't count.
+// actions({ back, shared }): given by the add forms, which then go step by step: "type" (section, single question or shared), "passage"
+// (the shared content, only if picked) and "question". It renders the save buttons of the last step; back is the button to the step
+// before, or null. All steps stay in the form, so every field keeps its value and is posted.
 // defaultSection: the section a new question starts with.
-// joined: this is one more question for an existing passage, whose section it takes.
-export default function QuestionFields({ q, sections = [], passage, passageCount, onPassage, joined = false, defaultSection = "" }) {
+// joined: the number of questions of an existing passage that this is one more question for; it takes their section. 0 for none.
+export default function QuestionFields({ q, sections = [], passage, passageCount, onPassage, actions, joined = 0, defaultSection = "" }) {
   const [hasPassage, setHasPassage] = useState(Boolean(passage));
   const [passageFilled, setPassageFilled] = useState(Boolean(passage));
   useEffect(() => onPassage?.(passageFilled), [passageFilled, onPassage]);
+  const [passageOpened, setPassageOpened] = useState(Boolean(passage));
+  // A copy and a further question of a passage start at the question, a typed one where it was left. An image can't be kept: if there
+  // may have been one (no paragraph or video), back to the shared content.
+  const [step, setStep] = useState(() => {
+    if (!actions) return null;
+    if (joined) return "question";
+    if (!q) return "type";
+    return q.step === "question" && passage && !passage.body && !passage.videoId ? "passage" : q.step ?? "question";
+  });
+  const [summary, setSummary] = useState(passage?.body || "YouTube video"); // of the shared content, shown with its question
+  const shared = hasPassage && passageFilled;
+  const on = (...steps) => ({ display: !step || steps.includes(step) ? "contents" : "none" });
   const [section, setSection] = useState(q ? q.section ?? "" : defaultSection);
   const [sections_, setSections] = useState(sections);
   useEffect(() => setSections(sections), [sections]);
@@ -102,10 +120,43 @@ export default function QuestionFields({ q, sections = [], passage, passageCount
   const [draft, setDraft] = useState(fb);
   // An image or a video can be the whole question, so the text is then optional (same rule as questionOf on the server).
   const hasMedia = Boolean(parseYouTubeId(video) || newImgOk || (q?.has_image && (newImg || !removeImage)));
-  const textOptional = hasMedia || joined || (passage !== undefined && passageFilled);
+  const textOptional = hasMedia || joined || (passage !== undefined && shared);
+  const go = (to, withPassage = hasPassage) => {
+    const form = anchor.current.closest("form");
+    const { passage_body: body, passage_image: image, passage_video: video, passage_instruction: instruction } = form.elements;
+    flushSync(() => {
+      setHasPassage(withPassage);
+      if (withPassage) setPassageOpened(true);
+      if (to === "question" && withPassage) setSummary(body.value || (image.files.length ? "Image" : video?.value.trim() ? "YouTube video" : instruction.value));
+      setStep(to);
+    });
+    form.elements[{ type: "section", passage: "passage_body", question: "text" }[to]].focus({ preventScroll: true });
+    form.parentElement.scrollTop = 0;
+  };
+  // Forward only once the fields of this step are valid.
+  const next = (to, withPassage) => {
+    const fields = [...anchor.current.closest("form").elements].filter((el) => el.checkVisibility());
+    if (fields.every((el) => el.reportValidity())) go(to, withPassage);
+  };
+  const letters = joined ? joined + 1 : 1;
+  // Back on "type" nothing is picked yet, so it shows the same steps as a fresh form.
+  const names = ["Type", ...(joined || (hasPassage && step !== "type")
+    ? ["Shared", ...Array.from({ length: letters }, (_, i) => (letters > 2 ? `(${subLetter(i)})` : `Question (${subLetter(i)})`))]
+    : ["Question"])];
+  const at = { type: 0, passage: 1, question: names.length - 1 }[step];
+  const back = !joined && <button type="button" onClick={() => go(step === "question" && hasPassage ? "passage" : "type")}>Back</button>;
   return (
     <>
       <span ref={anchor} hidden />
+      {step && (
+        <>
+          <input type="hidden" name="step" value={step} />
+          <ol className="steps" aria-label="Steps">
+            {names.map((name, i) => <li key={name} className={i <= at ? "on" : ""} aria-current={i === at ? "step" : undefined}>{name}</li>)}
+          </ol>
+        </>
+      )}
+      <div style={on("type")}>
       {!joined && <div className="stack" style={{ gap: 8 }}>
         <label>Section
           <select name="section" value={section} onChange={(e) => setSection(e.target.value)}>
@@ -135,12 +186,33 @@ export default function QuestionFields({ q, sections = [], passage, passageCount
           </div>
         )}
       </div>}
-      {!joined && passage !== undefined && <PassageFields passage={passage} count={passageCount} accept={IMG_TYPES} open={hasPassage} onClose={() => setHasPassage(false)} onFile={checkImages} onFilled={setPassageFilled} />}
+      {!joined && step && (
+        <div className="choice">
+          <button type="button" onClick={() => next("question", false)}>Single question<span>Just a question and its options</span></button>
+          <button type="button" onClick={() => next("passage", true)}>Multiple questions<span>One text, image or video with questions (a) and (b)</span></button>
+        </div>
+      )}
+      </div>
+      {/* Disabled when "Single question" is picked after all: not posted, but still there when "Multiple questions" is picked again. */}
+      <fieldset disabled={Boolean(step) && !hasPassage} style={on("passage")}>
+        {!joined && passage !== undefined && <PassageFields passage={passage} count={passageCount} accept={IMG_TYPES} open={hasPassage || (Boolean(step) && passageOpened)} onClose={step ? null : () => setHasPassage(false)} onFile={checkImages} onFilled={setPassageFilled} />}
+      </fieldset>
+      {step === "passage" && (
+        <div className="q-actions">
+          <div className="row step-bar">
+            {back}
+            {/* A submit button, so that Enter goes to the next step too. */}
+            <button className="primary" formNoValidate onClick={(e) => { e.preventDefault(); next("question", true); }}>Next</button>
+          </div>
+        </div>
+      )}
+      <div style={on("question")}>
+      {step && shared && <div className="shared-sum"><b>Shared</b><p>{summary}</p></div>}
       <label>{textOptional ? "Question (optional)" : "Question"}<textarea name="text" rows={2} required={!textOptional} defaultValue={q?.text} /></label>
       {/* Everything optional opens from here, so a plain question stays short. */}
       <div className="q-extras">
-        {!joined && passage !== undefined && !hasPassage && (
-          <button type="button" className="sm" title="One paragraph or image with several questions (a), (b)… under one number" onClick={() => setHasPassage(true)}>+ Shared paragraph</button>
+        {!step && passage !== undefined && !hasPassage && (
+          <button type="button" className="sm" title="One paragraph or image with several questions (a), (b)… under one number" onClick={() => setHasPassage(true)}>+ Multiple questions</button>
         )}
         <label className="file-btn" title="PNG, JPG, WebP or GIF, at most 4 MB">{newImg || (q?.has_image && !removeImage) ? "Change image" : "+ Image"}
           <input
@@ -307,6 +379,8 @@ export default function QuestionFields({ q, sections = [], passage, passageCount
           </div>
         </div>
       )}
+      </div>
+      {step === "question" && actions({ back, shared })}
     </>
   );
 }

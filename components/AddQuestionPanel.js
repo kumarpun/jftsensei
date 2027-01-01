@@ -13,7 +13,7 @@ import SectionTabs from "@/components/SectionTabs";
 import SetFormLink from "@/components/SetFormLink";
 import SetTabs from "@/components/SetTabs";
 
-// Lets the buttons on each question card fill the add form. { duplicate(q), addTo(passageId), pending }
+// Lets the buttons on each question card fill the add form. { duplicate(q), addTo(passageId), showEdited(id, section), pending }
 export const DuplicateContext = createContext(null);
 
 const LINK_ICON = (
@@ -38,12 +38,16 @@ function typedQuestion(form, q) {
     typedPassage: data.has("passage_body")
       ? { instruction: data.get("passage_instruction") ?? "", body: data.get("passage_body"), videoId: data.get("passage_video") ?? "" }
       : null,
+    step: data.get("step"),
   };
 }
 
-// The question list (children) with a frozen header holding "+ Add question"; the form opens at the end of the list.
-// Adds questions one after another, like Google Forms: after a save the form stays open, empty, for the next one.
-// An empty set also offers the other ways to add content. This stays mounted when the first question arrives, so the form does not close.
+// A green outline that fades out in 2 seconds.
+const highlight = (el) => el.animate([{ boxShadow: "0 0 0 3px var(--ok)" }, { boxShadow: "0 0 0 3px transparent" }], { duration: 2000, easing: "ease-in" });
+
+// The question list (children) with a frozen header holding "+ Add question"; the form opens in a pop-up over the list.
+// After a save the pop-up closes and the list scrolls to the new question, or it stays open for the next question of the same paragraph.
+// An empty set also offers the other ways to add content.
 // passages: [{ id, number, count, section }] of the set's shared paragraphs.
 // restore: after a reload, bring back the picked section, the add form and the question that was at the top.
 export default function AddQuestionPanel({ testId, formUrl, sections, count, totalMarks, jumps, passages, restore, children }) {
@@ -51,30 +55,57 @@ export default function AddQuestionPanel({ testId, formUrl, sections, count, tot
   const [fields, setFields] = useState({ key: 0, q: null, draft: false, passageId: null }); // a new key remounts the fields; q is the question being duplicated, if any, or with draft the one typed before a reload; passageId is the shared paragraph the question is for
   const joined = passages.find((p) => p.id === fields.passageId);
   const copy = fields.q && !fields.draft;
-  const [msg, setMsg] = useState(null);
+  const [error, setError] = useState(null);
   const [pending, start] = useTransition();
   const [picked, setPicked] = useState(null); // section to show; null is all
   const shown = jumps.length > 1 && jumps.some((s) => s.section === picked) ? picked : null; // back to all when the picked section has no questions left
   const [lastSection, setLastSection] = useState(""); // the next new question starts with the section of the last one
   const form = useRef(null);
   const dirty = useRef(false); // something was typed since the fields were last filled or emptied
-  const focusAfter = useRef(null); // question count before the save; the form is focused once the new card is on the page
+  const popup = open && count > 0; // an empty set shows the form on the page itself
 
-  const focusForm = () => {
-    form.current?.querySelector('textarea[name="text"]')?.focus({ preventScroll: true });
-    // Not smooth: lazy images load while a smooth scroll passes them and push the form down, so it stops short in a long list.
-    form.current?.closest(".card").scrollIntoView({ behavior: "instant", block: "start" });
-  };
-
+  // Ready to type when the pop-up opens.
   useEffect(() => {
-    if (open && focusAfter.current === null) focusForm();
-  }, [open, fields]);
+    if (!popup) return;
+    const { text, passage_body, section } = form.current.elements;
+    [text, passage_body, section].find((el) => el?.checkVisibility()).focus({ preventScroll: true });
+    form.current.parentElement.scrollTop = 0;
+  }, [popup, fields]);
 
+  const added = useRef(null); // id of a question that was just added and is still to be shown
+  // Added from the folder menu, which then opened this set.
   useEffect(() => {
-    if (focusAfter.current === null || count <= focusAfter.current || !form.current) return;
-    focusAfter.current = null;
-    focusForm();
-  }, [count, fields]);
+    const v = loadView("added");
+    if (v?.testId !== testId) return;
+    saveView("added", null);
+    if (!v.addTo) {
+      added.current = v.id;
+      return;
+    }
+    // "Save and add (b)": on to the next question of its paragraph.
+    queueMicrotask(() => {
+      added.current = v.id;
+      setFields((f) => ({ key: f.key + 1, q: null, draft: false, passageId: v.addTo }));
+      setOpen(true);
+    });
+  }, [testId]);
+  const [edited, setEdited] = useState(null); // { id } of a question that was just edited; state, so that it arrives together with the updated list
+  // After every render: the new question is in the list only once the refreshed page has arrived. Not while the pop-up covers it.
+  useEffect(() => {
+    if (popup) return;
+    const el = added.current && document.getElementById(`q-${added.current}`);
+    if (!el) return;
+    added.current = null;
+    el.scrollIntoView({ block: "start" });
+    highlight(el);
+  });
+  // An edited question is highlighted too, but the list only scrolls if it is out of view.
+  useEffect(() => {
+    const el = edited && document.getElementById(`q-${edited.id}`);
+    if (!el) return;
+    el.scrollIntoView({ block: "nearest" });
+    highlight(el);
+  }, [edited]);
 
   useEffect(() => {
     const onHide = () => {
@@ -82,7 +113,7 @@ export default function AddQuestionPanel({ testId, formUrl, sections, count, tot
       if (!body) return;
       const top = body.getBoundingClientRect().top;
       // A question is remembered, not a scroll position: images load late after a reload and change the heights.
-      const cards = [...body.querySelectorAll('[id^="q-"]')].map((el) => ({ id: el.id, box: el.getBoundingClientRect() }));
+      const cards = [...body.querySelectorAll('[id^="q-"]:not(#q-new)')].map((el) => ({ id: el.id, box: el.getBoundingClientRect() }));
       const first = body.scrollTop > 0 && (cards.find((c) => c.box.bottom > top + 120) ?? cards.at(-1));
       // A question that is being saved is not kept, or it could be added twice.
       const typed = dirty.current && !pending && form.current ? typedQuestion(form.current, fields.q) : null;
@@ -130,44 +161,42 @@ export default function AddQuestionPanel({ testId, formUrl, sections, count, tot
   };
 
   // Fills and opens the form for a button on a card.
-  const openWith = (q, passageId, question) => {
-    if (open && dirty.current && !confirm(question)) return;
-    focusAfter.current = null;
-    setMsg(null);
+  const openWith = (q, passageId) => {
+    setError(null);
     fill(q, passageId);
     setOpen(true);
   };
 
-  // Copies a question into the add form; nothing is saved until "Add question" is pressed. A copy stays with its paragraph.
-  const duplicate = (q) => openWith(q, q.passage_id, "Replace the unsaved question in the form with this copy?");
-  const addTo = (passageId) => openWith(null, passageId, "Discard the unsaved question in the form?");
-
-  // The button in the header: a plain new question, unless something is being typed.
-  const addNew = () => {
-    if (!open) setOpen(true);
-    else if (fields.passageId && !dirty.current) fill(null);
-    else focusForm();
+  // Copies a question into the add form; nothing is saved until "Save" is pressed. A copy stays with its paragraph.
+  const duplicate = (q) => openWith(q, q.passage_id);
+  const addTo = (passageId) => openWith(null, passageId);
+  const showEdited = (id, section) => {
+    if (section !== shown) setPicked(null); // moved to another section: show it too
+    setEdited({ id });
   };
 
   const close = () => {
+    if (pending || (dirty.current && !confirm("Discard the question you typed?"))) return;
     setOpen(false);
-    setMsg(null);
+    setError(null);
     fill(null);
   };
 
-  // The "saved" notice goes away by itself; errors stay until the next save.
+  // On window, so that Esc in the feedback dialog, which stops the event, closes only that dialog. Esc while typing Japanese cancels the conversion.
   useEffect(() => {
-    if (!msg || msg.bad) return;
-    const t = setTimeout(() => setMsg(null), 5000);
-    return () => clearTimeout(t);
-  }, [msg]);
+    if (!popup) return;
+    const onKey = (e) => e.key === "Escape" && !e.isComposing && close();
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  });
 
   // onSubmit instead of a form action: React resets action forms even when the save fails, which would lose the typed question.
   const submit = (e) => {
     e.preventDefault();
     if (pending) return;
     const data = new FormData(e.currentTarget);
-    setMsg(null);
+    const addNext = e.nativeEvent.submitter?.value === "next";
+    setError(null);
     start(async () => {
       let res;
       try {
@@ -176,22 +205,26 @@ export default function AddQuestionPanel({ testId, formUrl, sections, count, tot
         res = { error: "Could not confirm the save. Check the list before trying again." };
       }
       if (!res?.ok) {
-        setMsg({ bad: true, text: res?.error || "Could not save the question." });
+        setError(res?.error || "Could not save the question.");
         return;
       }
-      focusAfter.current = count;
       if (data.has("section")) setLastSection(String(data.get("section_new") || "").trim() || data.get("section"));
       if ((fields.passageId ? joined?.section : data.get("section")) !== shown) setPicked(null); // the new question is in another section: show it too
-      setOpen(true);
-      fill(null, res.passageId); // empty fields for the next question, about the same paragraph if there is one
-      setMsg(res.imageFailed
-        ? { bad: true, text: "Question saved, but its image was not. Add the image by editing the question." }
-        : { text: res.passageId ? "Question saved. Add the next one for this paragraph, or press Done." : "Question saved. Add the next one, or press Done." });
+      added.current = res.id;
+      setOpen(addNext);
+      fill(null, addNext ? res.passageId : null);
+      if (res.imageFailed) alert("Question saved, but its image was not. Add the image by editing the question.");
     });
   };
 
   const manual = (
-    <form ref={form} onSubmit={submit} onChange={() => { dirty.current = true; }} className="stack">
+    <form ref={form} onSubmit={submit} onChange={() => { dirty.current = true; }} className={popup ? "edit-modal stack" : "stack"}>
+      {popup && (
+        <div className="row between">
+          <h3 id="new-q-title">{copy ? "New question (copy, not saved yet)" : "New question"}</h3>
+          <button type="button" className="sm" onClick={close} disabled={pending} aria-label="Close">✕</button>
+        </div>
+      )}
       <input type="hidden" name="test_id" value={testId} />
       {fields.q?.has_image ? <input type="hidden" name="image_from" value={fields.q.id} /> : null}
       {fields.passageId && (
@@ -201,12 +234,17 @@ export default function AddQuestionPanel({ testId, formUrl, sections, count, tot
           <button type="button" className="sm" disabled={pending} onClick={() => setFields((f) => ({ ...f, passageId: null }))}>New number instead</button>
         </div>
       )}
-      <QuestionFields key={fields.key} q={fields.q} sections={sections} passage={fields.q?.typedPassage ?? null} joined={Boolean(fields.passageId)} defaultSection={shown ?? joined?.section ?? lastSection} />
-      {msg && <div className={msg.bad ? "error" : "notice"} role={msg.bad ? "alert" : "status"}>{msg.text}</div>}
-      <div className="row">
-        <button className="primary" disabled={pending}>{pending ? "Adding…" : "Add question"}</button>
-        {count > 0 && <button type="button" disabled={pending} onClick={close}>{copy ? "Cancel" : "Done"}</button>}
-      </div>
+      <QuestionFields key={fields.key} q={fields.q} sections={sections} passage={fields.q?.typedPassage ?? null} joined={fields.passageId ? joined?.count ?? 1 : 0} defaultSection={shown ?? joined?.section ?? lastSection} actions={({ back, shared }) => (
+        <div className="q-actions stack">
+          {error && <div className="error" role="alert">{error}</div>}
+          {/* "Save" comes before "Save and add" here, as Enter presses the first submit button. */}
+          <div className="row step-bar">
+            {back || <button type="button" disabled={pending} onClick={close}>Cancel</button>}
+            <button className="primary" disabled={pending}>{pending ? "Saving…" : "Save"}</button>
+            {(shared || fields.passageId) && <button value="next" disabled={pending}>Save and add ({subLetter(fields.passageId ? (joined?.count ?? 1) + 1 : 1)})</button>}
+          </div>
+        </div>
+      )} />
     </form>
   );
 
@@ -227,20 +265,16 @@ export default function AddQuestionPanel({ testId, formUrl, sections, count, tot
     );
   }
   return (
-    <DuplicateContext value={{ duplicate, addTo, pending }}>
+    <DuplicateContext value={{ duplicate, addTo, showEdited, pending }}>
       <div className="set-head">
         <h2>Questions</h2>
         <span className="badge set-total">Total marks: {totalMarks}</span>
-        <button type="button" className="primary" onClick={addNew}>+ Add question</button>
+        <button type="button" className="primary" onClick={() => setOpen(true)}>+ Add question</button>
         {jumps.length > 1 && <SectionTabs testId={testId} tabs={jumps} shown={shown} pick={pick} />}
       </div>
       <SectionContext value={shown}>{children}</SectionContext>
-      {open && (
-        <div className="card" id="q-new">
-          <div className="q-head" style={{ marginBottom: 12 }}>
-            <span className="q-num">+</span>
-            <h3 style={{ margin: "4px 0 0" }}>{copy ? "New question (copy, not saved yet)" : "New question"}</h3>
-          </div>
+      {popup && (
+        <div className="modal-backdrop edit-backdrop" id="q-new" role="dialog" aria-modal="true" aria-labelledby="new-q-title">
           {manual}
         </div>
       )}

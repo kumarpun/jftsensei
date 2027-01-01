@@ -693,9 +693,7 @@ function passageOf(formData, storedImage) {
   const file = image?.size > 0 ? image : null;
   if (file && (!IMG_TYPES.includes(file.type) || file.size > IMG_MAX)) return { error: PASSAGE_IMAGE_ERROR };
   const removeImage = !file && Boolean(formData.get("remove_passage_image"));
-  if (!body && !videoId && !file && !(storedImage && !removeImage)) {
-    return instruction ? { error: "Add the paragraph, image or video the instruction is about." } : null;
-  }
+  if (!instruction && !body && !videoId && !file && !(storedImage && !removeImage)) return null;
   return { instruction: instruction || null, body: body || null, videoId: videoId || null, file, removeImage };
 }
 
@@ -734,7 +732,7 @@ async function insertQuestion(testId, { text, opts, correct }, formData, passage
   return res.insertId;
 }
 
-// Adds one typed question to a set and refreshes its page. Returns { ok, passageId, imageFailed } or { error }.
+// Adds one typed question to a set and refreshes its page. Returns { ok, id, passageId, imageFailed } or { error }.
 // addFolderQuestion checks the admin role, so it isn't checked (one more database call) here.
 export async function addQuestion(formData) {
   const testId = Number(formData.get("test_id"));
@@ -744,16 +742,16 @@ export async function addQuestion(formData) {
   return res;
 }
 
-// Adds one typed question to the given set (test_id). Without test_id (the first question typed from the folder menu)
+// Adds one typed question to the given set (test_id). Without test_id (a question typed from the folder menu)
 // it first creates a new draft set named `title` in that folder.
-// Does not revalidate: a re-render would remount the folder menu and close the pop-up between questions. The caller refreshes when it closes.
+// Does not revalidate: the caller refreshes what it shows.
 export async function addFolderQuestion(formData) {
   await requireRole("admin");
   await ensurePassages();
   // passage_id: one more question for a passage of this set. Otherwise the form may describe a new passage.
   const joinId = Number(formData.get("passage_id")) || null;
   const joined = joinId ? await queryOne("SELECT section FROM questions WHERE passage_id = ? AND test_id = ? LIMIT 1", [joinId, Number(formData.get("test_id"))]) : null;
-  if (joinId && !joined) return { error: "The shared paragraph no longer exists. Start a new question." };
+  if (joinId && !joined) return { error: "The shared content no longer exists. Start a new question." };
   const passage = joinId ? null : passageOf(formData);
   if (passage?.error) return passage;
   const q = questionOf(formData, Number(formData.get("image_from")) > 0, Boolean(joinId || passage));
@@ -764,7 +762,7 @@ export async function addFolderQuestion(formData) {
 
   let set;
   if (formData.get("test_id")) {
-    set = await queryOne("SELECT id, title FROM tests WHERE id = ?", [Number(formData.get("test_id"))]);
+    set = await queryOne("SELECT id FROM tests WHERE id = ?", [Number(formData.get("test_id"))]);
     if (!set) return { error: "Set not found." };
   } else {
     const cat = await queryOne("SELECT id, name, duration_seconds FROM categories WHERE id = ?", [Number(formData.get("category"))]);
@@ -778,7 +776,7 @@ export async function addFolderQuestion(formData) {
       "INSERT INTO tests (title, description, duration_seconds, duration_minutes, category, category_id, folder, is_published) VALUES (?, '', ?, ?, ?, ?, ?, 0)",
       [title, seconds, Math.ceil(seconds / 60), cat.name, cat.id, folder]
     );
-    set = { id: res.insertId, title };
+    set = { id: res.insertId };
   }
   const section = joined ? joined.section : await sectionOf(formData);
   const passageId = joinId ?? (passage ? await savePassage(set.id, null, passage) : null);
@@ -793,7 +791,7 @@ export async function addFolderQuestion(formData) {
     console.error("[addFolderQuestion] image not saved:", e);
     imageFailed = true;
   }
-  return { ok: true, set: { id: set.id, title: set.title }, passageId, imageFailed };
+  return { ok: true, id, setId: set.id, passageId, imageFailed };
 }
 
 // Returns { ok, passageId } or { error }. A passage and the section are shared, so changing them changes every question of that passage.
@@ -824,7 +822,7 @@ export async function updateQuestion(formData) {
   if (old && !passageId) await dropEmptyPassage(old);
   await saveImage(id, formData);
   revalidatePath(`/admin/tests/${testId}`);
-  return { ok: true, passageId };
+  return { ok: true, passageId, section };
 }
 
 export async function deleteQuestion(formData) {

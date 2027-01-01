@@ -5,8 +5,8 @@ import { parseYouTubeId } from "@/lib/youtube";
 
 // The passage part of a question form: a paragraph, image and/or YouTube video shared by several questions under one number.
 // passage: the stored one, if any. count: how many questions use it; while others do, it can't be removed.
-// open: whether the question has one. onClose removes it; onFile runs after the picked image changes.
-// Left empty, the question is saved as an ordinary one. onFilled(boolean) reports whether there is a paragraph, image or video.
+// open: whether the question has one. onClose removes it, null (the add form, where the paragraph also gets more room) leaves that button out; onFile runs after the picked image changes.
+// While open, it needs at least one of these or an instruction. onFilled(boolean) reports whether there is one.
 export default function PassageFields({ passage, count = 1, accept, open, onClose, onFile, onFilled }) {
   const [instruction, setInstruction] = useState(passage?.instruction ?? "");
   const [instructionOpen, setInstructionOpen] = useState(Boolean(passage?.instruction));
@@ -19,8 +19,12 @@ export default function PassageFields({ passage, count = 1, accept, open, onClos
   useEffect(() => () => newImg && URL.revokeObjectURL(newImg), [newImg]);
 
   const stored = passage?.image && !removeImage;
-  const filled = Boolean(body || newImg || stored || parseYouTubeId(video));
+  const filled = Boolean(instruction.trim() || body || newImg || stored || parseYouTubeId(video));
   useEffect(() => onFilled(filled), [filled, onFilled]);
+  // A typed link counts here even if it is wrong: its own field then says so.
+  const bodyInput = useRef(null);
+  const empty = !instruction.trim() && !body && !newImg && !stored && !video.trim();
+  useEffect(() => bodyInput.current?.setCustomValidity(empty ? "Add a paragraph, an image, a YouTube link or an instruction." : ""), [empty, open]);
 
   // Emptied, not only hidden: what is not posted is removed on save.
   const remove = () => {
@@ -43,19 +47,19 @@ export default function PassageFields({ passage, count = 1, accept, open, onClos
     );
   }
   return (
-    <div className="passage-fields stack" role="group" aria-label="Shared paragraph">
+    <div className="passage-fields stack" role="group" aria-label="Shared">
       <input type="hidden" name="passage_edit" value="1" />
       <div className="row between" style={{ flexWrap: "nowrap" }}>
-        <div><strong>Shared paragraph</strong> <span className="muted">{count > 1 ? `Shared by ${count} questions` : "for questions (a), (b)…"}</span></div>
-        {count <= 1 && <button type="button" className="opt-del" aria-label="Remove shared paragraph" onClick={remove}>×</button>}
+        <div><strong>Shared</strong> <span className="muted">{count > 1 ? `Shared by ${count} questions` : "for questions (a), (b)…"}</span></div>
+        {onClose && count <= 1 && <button type="button" className="opt-del" aria-label="Remove shared" onClick={remove}>×</button>}
       </div>
       {instructionOpen && (
-        <label>Instruction (optional)
+        <label>Instruction
           <textarea name="passage_instruction" rows={2} maxLength={1000} autoFocus={!passage?.instruction} placeholder="Read the text. Answer questions (a) and (b)." value={instruction} onChange={(e) => setInstruction(e.target.value)} />
         </label>
       )}
-      {/* Only spaces count as empty, so that "required" catches them. */}
-      <textarea name="passage_body" rows={4} maxLength={15000} autoFocus={!passage} aria-label="Paragraph" placeholder="Paste the paragraph here, or add an image or video" required={!newImg && !stored && !video.trim() && (count > 1 || Boolean(instruction.trim()))} value={body} onChange={(e) => setBody(e.target.value.trim() ? e.target.value : "")} />
+      {/* Only spaces count as empty, as on the server. */}
+      <textarea ref={bodyInput} name="passage_body" rows={4} style={onClose ? { height: 75 } : undefined} maxLength={15000} autoFocus={!passage} aria-label="Paragraph" placeholder="Paste the paragraph here, or add an image or video" value={body} onChange={(e) => setBody(e.target.value.trim() ? e.target.value : "")} />
       <div className="q-extras">
         <label className="file-btn" title="PNG, JPG, WebP or GIF, at most 4 MB">{newImg || stored ? "Change image" : "+ Image"}
           <input
@@ -94,7 +98,7 @@ export default function PassageFields({ passage, count = 1, accept, open, onClos
         <div className="row" style={{ gap: 12 }}>
           {newImg || stored ? (
             // eslint-disable-next-line @next/next/no-img-element
-            <img src={newImg || passage.image} alt="Shared paragraph" style={{ maxHeight: 90, borderRadius: 8 }} />
+            <img src={newImg || passage.image} alt="Shared" style={{ maxHeight: 90, borderRadius: 8 }} />
           ) : (
             <span className="muted">Image will be removed when you save.</span>
           )}

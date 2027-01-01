@@ -427,6 +427,24 @@ tbody tr:hover { background: var(--surface-2); }
 .q-video label { flex: 1; }
 .q-video .opt-del { padding-bottom: 10px; }
 .passage-join { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 12px; border-radius: 10px; background: var(--primary-soft); }
+/* adding a question step by step: progress, the two types, the shared content in one line, and the buttons (the save button last) */
+.steps { display: flex; gap: 8px; list-style: none; margin: 0; padding: 0; }
+.steps li { flex: 1; min-width: 0; padding-top: 7px; border-top: 3px solid var(--border); font-size: 13px; font-weight: 600; color: var(--muted); }
+.steps li.on { border-color: var(--primary); color: var(--text); }
+.choice { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); gap: 12px; }
+.choice button { display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 16px; text-align: center; }
+.choice button:hover { border-color: var(--primary); }
+/* Always two lines high, so that the titles of both cards stay level. */
+.choice button span { min-height: 2lh; font-size: 13px; font-weight: 400; color: var(--muted); }
+.shared-sum { padding: 9px 12px; border-radius: 9px; font-size: 14px; background: var(--primary-soft); }
+.shared-sum p { margin: 0; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 1; overflow: hidden; overflow-wrap: anywhere; }
+.step-bar { gap: 8px; justify-content: flex-end; }
+.step-bar > :first-child { margin-right: auto; }
+.step-bar .primary { order: 1; }
+/* The add pop-ups have a minimum height, so that they don't jump much from step to step. */
+.edit-modal:has(> .steps) { min-height: min(430px, calc(100dvh - 56px)); }
+.edit-modal .choice { flex: 1; }
+.edit-modal:has(> .steps) > .q-actions, .edit-modal:has(> .steps) > div > .q-actions { margin-top: auto; }
 
 /* result card */
 .result-card { max-width: 520px; margin: 0 auto 8px; }
@@ -533,6 +551,8 @@ button.tab { background: none; border-top: 0; border-left: 0; border-right: 0; f
 .edit-modal label { gap: 4px; font-size: 12px; }
 .edit-modal input, .edit-modal textarea, .edit-modal select { padding: 7px 10px; }
 .edit-modal .stack { gap: 4px; }
+/* Save buttons of a question form: always in view at the bottom of the pop-up, however long the form is. The 16px are the paddings around it. */
+.edit-modal .q-actions { position: sticky; bottom: -16px; z-index: 1; gap: 8px; margin: 0 -16px -16px; padding: 12px 16px; background: var(--surface); border-top: 1px solid var(--border); border-radius: 0 0 16px 16px; }
 .edit-modal .opt-row { gap: 8px; padding: 0 8px; }
 .edit-modal .opt-row > input:not([type="radio"]) { padding: 4px 8px; font-size: 14px; min-height: 0; }
 .opt-del { background: none; border: 0; min-height: 0; padding: 0 6px; font-size: 22px; line-height: 1; color: var(--muted); }
@@ -887,7 +907,6 @@ html:has(.set-popup) { overflow: hidden; }
 .set-total { margin-left: auto; white-space: nowrap; }
 .set-popup-body:has(.set-head) { padding-top: 0; }
 .set-popup .set-head { margin: 0 -20px 12px; padding: 0 68px 0 20px; }
-.set-popup .set-head ~ .card { scroll-margin-top: 78px; }
 /* Section buttons: one row under the title that scrolls sideways, so the frozen header keeps a known height (66 + 46px). */
 .set-head:has(.q-jump) { flex-wrap: wrap; row-gap: 0; }
 .set-head:has(.q-jump) h2 { line-height: 66px; }
@@ -904,4 +923,18 @@ html:has(.set-popup) { overflow: hidden; }
   :root .set-head .badge.set-total { position: absolute; left: 0; top: 37px; padding: 0; border: 0; background: none; }
   .set-popup .set-head .badge.set-total { left: 20px; }
 }
-.set-popup .set-head:has(.q-jump) ~ :is(.card, .q-section) { scroll-margin-top: 124px; }
+.set-popup .set-head:has(.q-jump) ~ .q-section { scroll-margin-top: 124px; }
+.set-head ~ .card, .set-head ~ .card .q-sub { scroll-margin-top: 80px; }
+.set-head:has(.q-jump) ~ .card, .set-head:has(.q-jump) ~ .card .q-sub { scroll-margin-top: 126px; }
+/* Compact question cards in the admin list. The edit dialog sits inside a card and keeps its normal size. */
+.set-head ~ .card { padding: 12px 14px; margin-bottom: 10px; }
+.set-head ~ .card .q-head { gap: 10px; }
+.set-head ~ .card .q-num { width: 24px; height: 24px; font-size: 12px; }
+.set-head ~ .card .q-text { font-size: 14px; line-height: 24px; }
+.set-head ~ .card .q-tags .badge { font-size: 11px; padding: 2px 8px; }
+.set-head ~ .card .q-admin-opts { margin: 6px 0 8px; }
+.set-head ~ .card .q-admin-opts li { padding: 2px 8px; font-size: 13px; }
+.set-head ~ .card .passage { margin-top: 10px; padding: 10px 12px; font-size: 14px; }
+.set-head ~ .card .q-sub { margin-top: 10px; padding-top: 10px; }
+.set-head ~ .card button.sm:not(.card .modal-backdrop *) { min-height: 26px; padding: 2px 8px; font-size: 12px; }
+@media (max-width: 700px) { .set-head ~ .card button.sm:not(.card .modal-backdrop *) { min-height: 32px; } }
